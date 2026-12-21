@@ -63,8 +63,8 @@ use `npm ci` for reproducible subsequent installations.
 
 ## Application and errors
 
-`src/app.ts` exports `createApp(config, dependencies)`; tests can inject a router
-and logger without constructing production dependencies. Only `src/server.ts`
+`src/app.ts` exports `createApp(config, routes?)`; HTTP tests can supply a router.
+The error middleware logs directly through `console.error`. Only `src/server.ts`
 opens a listening socket. Future route modules are mounted after JSON parsing,
 before the unmatched-route handler and final four-argument error middleware.
 No feature endpoints are implemented yet: unmatched requests return 404.
@@ -86,8 +86,9 @@ and application error code, not raw errors, bodies, URLs, headers or configurati
 Errors after response headers have been sent are delegated to Express.
 
 Foundation tests cover configuration and the HTTP error boundary with an injected
-test-only router. Feature/storage/authentication tests arrive in later tasks;
-neither an empty test run nor these foundation tests verifies those features.
+test-only router. Model tests cover persisted-data validation and conversion.
+Feature/storage/authentication tests arrive in later tasks; the current tests do
+not verify those features.
 
 ## Private data and later tasks
 
@@ -99,10 +100,20 @@ schema-validation framework or external password-hashing package is needed.
 
 Mutable JSON files are ignored, so a checkout alone is not a provisioned dataset:
 
-- Task 2 defines valid product/user/cart records and catalogue settings.
+- Task 2 implements product/user/cart models and catalogue settings, with explicit
+  validation and fresh-copy persistence conversions. Invalid records raise
+  `PERSISTENCE_ERROR`; they are not silently repaired.
 - Prepare `products.json`, `carts.json` (initially `[]`) and
   `catalogue-settings.json` (for example `{ "batchSize": 10 }`) under `DATA_DIR`
   using the models and price convention defined in Task 2.
+- Product IDs and cart product references are positive safe integers, ordered
+  numerically. Prices retain the existing `price` field in major units (24.99
+  means 24.99). User IDs are nonempty strings; carts are identified only by
+  `userId`, with no separate cart ID.
+- The exported `normalizeEmail` function trims and lowercases email addresses.
+  User conversions store that normalized value; future login, provisioning and
+  repository uniqueness checks must use the same rule. Password hashes are
+  preserved byte-for-byte and user models must never be returned publicly.
 - Task 6 supplies the password-hashing service. Task 10 provisions valid users;
   do not invent hashes or create a placeholder users file before exclusive
   provisioning. Existing local sample files are not validated by this task.
@@ -111,3 +122,32 @@ Mutable JSON files are ignored, so a checkout alone is not a provisioned dataset
 
 For custom local data paths, keep them outside the repository or add a matching
 ignore rule. Keep local account inputs and all mutable runtime JSON untracked.
+
+To reconstruct a minimal development dataset, create the following files under
+your configured `DATA_DIR` manually (do not overwrite existing runtime data).
+This uses a development image already present in the checkout; it does not add
+public static-file serving.
+
+`products.json`:
+
+```json
+[
+  {
+    "id": 1,
+    "title": "Everyday Cotton T-Shirt",
+    "price": 24.99,
+    "description": "A lightweight cotton T-shirt.",
+    "category": "men's clothing",
+    "image": "images/cotton-t-shirt.svg",
+    "rating": { "rate": 4.2, "count": 185 }
+  }
+]
+```
+
+`carts.json`: `[]`
+
+`catalogue-settings.json`: `{ "batchSize": 10 }`
+
+Do not create a placeholder `users.json`; valid user provisioning remains
+deferred. An existing local user file is left untouched and has not been
+certified as valid. Storage must still report missing files explicitly.

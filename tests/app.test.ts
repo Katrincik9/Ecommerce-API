@@ -7,7 +7,7 @@ import { createApp } from '../src/app.js';
 import { loadConfig } from '../src/config/config.js';
 import { AppError } from '../src/errors/AppError.js';
 import type { AppErrorCode } from '../src/errors/AppError.js';
-import { createErrorHandler } from '../src/middleware/errorHandler.js';
+import { errorHandler } from '../src/middleware/errorHandler.js';
 
 const config = loadConfig({
   NODE_ENV: 'test',
@@ -42,7 +42,7 @@ describe('application foundation', () => {
     routes.post('/test-json', (req, res) => {
       res.json(req.body);
     });
-    const response = await request(createApp(config, { routes }))
+    const response = await request(createApp(config, routes))
       .post('/test-json')
       .send({ value: 1 });
     expect(response.status).toBe(200);
@@ -53,8 +53,8 @@ describe('application foundation', () => {
     const routes = Router();
     const handler = vi.fn((_req, res) => res.sendStatus(204));
     routes.post('/test-json', handler);
-    const logger = { error: vi.fn() };
-    const response = await request(createApp(config, { routes, logger }))
+    const logError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const response = await request(createApp(config, routes))
       .post('/test-json')
       .set('Content-Type', 'application/json')
       .send('{"password":"private-input",');
@@ -63,7 +63,7 @@ describe('application foundation', () => {
       error: { code: 'VALIDATION_ERROR', message: 'Malformed JSON request body' },
     });
     expect(handler).not.toHaveBeenCalled();
-    expect(logger.error).not.toHaveBeenCalled();
+    expect(logError).not.toHaveBeenCalled();
   });
 
   it('enforces the documented 16 KiB JSON limit', async () => {
@@ -92,7 +92,7 @@ describe('application foundation', () => {
       await Promise.resolve();
       throw new AppError(code, 'Safe public message');
     });
-    const response = await request(createApp(config, { routes })).get('/test-error');
+    const response = await request(createApp(config, routes)).get('/test-error');
     expect(response.status).toBe(status);
     expect(response.body).toEqual({ error: { code, message: 'Safe public message' } });
   });
@@ -105,15 +105,15 @@ describe('application foundation', () => {
     routes.get('/test-error', async () => {
       throw error;
     });
-    const logger = { error: vi.fn() };
-    const response = await request(createApp(config, { routes, logger }))
+    const logError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const response = await request(createApp(config, routes))
       .get('/test-error?password=private')
       .set('Authorization', 'Bearer private-token');
     expect(response.status).toBe(500);
     expect(response.body).toEqual({
       error: { code: 'INTERNAL_ERROR', message: 'Internal server error' },
     });
-    expect(logger.error).toHaveBeenCalledExactlyOnceWith('Unexpected request failure', {
+    expect(logError).toHaveBeenCalledExactlyOnceWith('Unexpected request failure', {
       method: 'GET',
       code: error instanceof AppError ? error.code : 'INTERNAL_ERROR',
     });
@@ -121,17 +121,17 @@ describe('application foundation', () => {
 
   it('delegates errors when headers have already been sent', async () => {
     const routes = Router();
-    const logger = { error: vi.fn() };
+    const logError = vi.spyOn(console, 'error').mockImplementation(() => {});
     const next = vi.fn();
     const failure = new Error('late failure');
     routes.get('/test-stream', (req, res) => {
       res.write('partial response');
-      createErrorHandler(logger)(failure, req, res, next);
+      errorHandler(failure, req, res, next);
       res.end();
     });
-    const response = await request(createApp(config, { routes, logger })).get('/test-stream');
+    const response = await request(createApp(config, routes)).get('/test-stream');
     expect(response.text).toBe('partial response');
     expect(next).toHaveBeenCalledExactlyOnceWith(failure);
-    expect(logger.error).not.toHaveBeenCalled();
+    expect(logError).not.toHaveBeenCalled();
   });
 });

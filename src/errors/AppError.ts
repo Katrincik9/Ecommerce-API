@@ -13,12 +13,8 @@ export type AppErrorCode = keyof typeof statusByCode;
 export class AppError extends Error {
   readonly status: number;
 
-  constructor(
-    readonly code: AppErrorCode,
-    message: string,
-    options?: ErrorOptions,
-  ) {
-    super(message, options);
+  constructor(readonly code: AppErrorCode, message: string) {
+    super(message);
     this.name = 'AppError';
     this.status = statusByCode[code];
   }

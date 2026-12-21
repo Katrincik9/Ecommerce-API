@@ -2,13 +2,9 @@
 
 ## Current Progress
 
-**Completed:** Task 0 — Project structure.
+**Completed:** Task 0 — Project structure; Task 1 — API foundation; Task 2 — Models and persisted data.
 
-**Implemented, verification pending:** Task 1 — API foundation.
-
-**Next:** Task 2 — Models and persisted data.
-
-Complete the remaining Task 1 verification before marking it finished. Task 3 may also proceed once Task 1 is verified.
+**Next:** Task 3 — Storage adapter.
 
 See [Project Overview](PROJECT_OVERVIEW.md) for requirements, [Architecture](ARCHITECTURE.md) for technical design, and individual task files for implementation details.
 
@@ -17,8 +13,8 @@ See [Project Overview](PROJECT_OVERVIEW.md) for requirements, [Architecture](ARC
 | Task | Dependencies | Status |
 |---|---|---|
 | [0. Project structure](implementation/Task_0.md) | — | ✅ Done |
-| [1. API foundation](implementation/Task_1.md) | 0 | ⏳ Verification pending |
-| [2. Models and persisted data](implementation/Task_2.md) | 1 | Not started |
+| [1. API foundation](implementation/Task_1.md) | 0 | ✅ Done |
+| [2. Models and persisted data](implementation/Task_2.md) | 1 | ✅ Done |
 | [3. Storage adapter](implementation/Task_3.md) | 1 | Not started |
 | [4. Entity repositories](implementation/Task_4.md) | 2, 3 | Not started |
 | [5. DTOs and request validation](implementation/Task_5.md) | 2 | Not started |
@@ -35,13 +31,15 @@ Tasks may be implemented independently when their dependencies are satisfied. Ta
 
 A task is **Done** only when its required implementation and verification are complete. Existing code or tests alone do not prove successful verification.
 
-**Task 1 — Remaining checks:**
+**Task 1 — Verified on 2026-12-21:**
 
-- [ ] TypeScript typecheck
-- [ ] Production build
-- [ ] Foundation tests
-- [ ] Development and production startup
-- [ ] Invalid configuration handling
+- [x] TypeScript typecheck
+- [x] Production build
+- [x] Foundation tests (42 passed)
+- [x] Development and production startup, HTTP checks and listener cleanup
+- [x] Invalid configuration handling for both startup commands
+
+Detailed evidence is recorded in [Task 1](implementation/Task_1.md#verification-results).
 
 Update task statuses only after checking actual repository behavior. Record unresolved problems in the relevant task document.
 

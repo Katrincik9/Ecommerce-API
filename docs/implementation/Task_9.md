@@ -29,12 +29,12 @@ Allow users to view and freely update their own carts through three endpoints.
 - Extract the authenticated `userId` using the typed request identity established in Task 7.
 - Pass that trusted ID separately from validated item input into every cart service/repository operation.
 - Reject submitted owner/cart identity fields; never allow them to override the authenticated owner.
-- Keep cart IDs server-generated and preserve the existing identity on replacement.
+- Identify the cart by its trusted `userId`, without a separate cart ID, and preserve its owner on replacement.
 
 ### 3. Present an absent cart as an empty view
 
 - If no cart exists for the user, return the documented response with an empty `items` array.
-- Do not write during GET simply to create a cart, and do not invent a persistent cart ID for an unpersisted view. Omit it or use a documented nullable representation if the response exposes IDs.
+- Do not write during GET simply to create a cart. Neither stored carts nor empty views need a separate cart ID.
 - Create the persisted cart on its first PUT, including an explicit empty replacement. Clearing an absent cart may remain a no-op with the same empty public result.
 - Do not confuse an absent cart with a missing/corrupt carts file; the latter remains an error.
 
@@ -56,7 +56,7 @@ Allow users to view and freely update their own carts through three endpoints.
 ### 6. Implement idempotent clearing
 
 - Have DELETE clear only the authenticated user's entries through the cart repository.
-- Preserve other users' carts and, when retaining a stored empty cart, its existing ID and owner.
+- Preserve other users' carts and, when retaining a stored empty cart, its existing `userId`.
 - Repeating DELETE must leave the same empty state. There is no need to require the client to know the current cart ID or contents.
 
 ### 7. Build the view from trusted product data

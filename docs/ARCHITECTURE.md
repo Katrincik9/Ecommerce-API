@@ -8,7 +8,7 @@ It exposes a JSON REST API and stores application data in JSON files without a d
 
 The architecture separates HTTP handling, business logic, domain models and persistence.
 
-This document describes the target architecture. Currently, only the application foundation is implemented. See [Implementation Phases](IMPLEMENTATION_PHASES.md) for progress and [Project Overview](PROJECT_OVERVIEW.md) for requirements.
+This document describes the target architecture. Currently, the application foundation and domain models with persistence conversions are implemented. See [Implementation Phases](IMPLEMENTATION_PHASES.md) for progress and [Project Overview](PROJECT_OVERVIEW.md) for requirements.
 
 ## Project Structure
 

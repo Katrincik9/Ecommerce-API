@@ -39,18 +39,10 @@ export function loadConfig(
     throw new Error('NODE_ENV must be development, test or production.');
   }
 
-  const port = parsePositiveInteger(env.PORT ?? '3000', 'PORT', 65535);
-  const jwtAccessTtlSeconds = parsePositiveInteger(
-    env.JWT_ACCESS_TTL_SECONDS ?? '900',
-    'JWT_ACCESS_TTL_SECONDS',
-  );
   const jwtSecret = env.JWT_SECRET;
   if (jwtSecret === undefined || !/^[a-fA-F0-9]{64}$/.test(jwtSecret)) {
     throw new Error('JWT_SECRET must contain 32 random bytes encoded as 64 hexadecimal characters.');
   }
-  const jwtIssuer = requiredText(env.JWT_ISSUER, 'JWT_ISSUER');
-  const jwtAudience = requiredText(env.JWT_AUDIENCE, 'JWT_AUDIENCE');
-
   const dataDir = env.DATA_DIR ?? 'src/data';
   if (dataDir.trim() === '') {
     throw new Error('DATA_DIR must specify a writable data directory.');
@@ -61,11 +53,14 @@ export function loadConfig(
 
   return {
     nodeEnv,
-    port,
+    port: parsePositiveInteger(env.PORT ?? '3000', 'PORT', 65535),
     dataDir: resolve(baseDirectory, dataDir),
     jwtSecret,
-    jwtIssuer,
-    jwtAudience,
-    jwtAccessTtlSeconds,
+    jwtIssuer: requiredText(env.JWT_ISSUER, 'JWT_ISSUER'),
+    jwtAudience: requiredText(env.JWT_AUDIENCE, 'JWT_AUDIENCE'),
+    jwtAccessTtlSeconds: parsePositiveInteger(
+      env.JWT_ACCESS_TTL_SECONDS ?? '900',
+      'JWT_ACCESS_TTL_SECONDS',
+    ),
   };
 }

@@ -23,21 +23,22 @@ Define domain types and the functions that check and convert persisted data.
 
 ### 1. Define products and their ordering
 
-- Define the fields needed to identify and display a product: an immutable nonempty string ID, a name, any agreed display description and a price.
-- Choose one documented price representation. Integer minor units are a simple option: `priceMinor: 1299` means 12.99 in the catalogue's documented currency. Check non-negative safe integers and do not mix major and minor units between storage and responses.
-- Use the same price convention when cart views are built later. Avoid adding checkout, tax or payment behavior to this catalogue/cart API.
-- Define a deterministic ID comparator, such as ordinal string comparison. Do not rely on JSON array insertion order or a locale-dependent display-name sort. Document that string IDs sort lexically, not numerically.
+- Base the product model on the existing [products.json](../../src/data/products.json) structure: `id`, `title`, `price`, `description`, `category`, `image` and nested `rating` containing `rate` and `count`. Preserve these field names and structure.
+- Require an immutable positive safe-integer `id`; use the same numeric type for cart `productId` references. Require string values for `title`, `description`, `category` and `image`; `image` stores the existing relative image path.
+- Keep `price` as a finite non-negative number in major currency units, matching the existing data: `price: 24.99` means 24.99, not 2,499 minor units. Preserve this convention in storage, product responses and later cart views; do not rename it to `priceMinor` or convert its units. Avoid adding checkout, tax or payment behavior.
+- Validate `rating.rate` as a finite non-negative number and `rating.count` as a non-negative safe integer.
+- Order products by numeric `id` ascending. Do not rely on JSON array insertion order, lexical string comparison or a locale-dependent title sort.
 
 ### 2. Define users without session state
 
-- Define `id`, `email`, `passwordHash` and `role`. Restrict role to the literal values `user` and `admin`; invalid roles must not become regular users by default.
+- Define a nonempty string `id`, `email`, `passwordHash` and `role`. Restrict role to the literal values `user` and `admin`; invalid roles must not become regular users by default.
 - Require nonempty identity/login fields and a stored hash string. The strict scrypt encoding verifier is implemented in [Task 6](Task_6.md); never interpret malformed hash data as an ordinary incorrect password.
 - Store neither plaintext passwords nor access tokens. A user model is private application data and must never be serialized directly into an HTTP response.
-- Select an email policy to use consistently in repositories, login and provisioning; for example, trim surrounding whitespace and compare a lowercase login key. Never apply email normalization to passwords.
+- Normalize email by trimming surrounding whitespace and lowercasing it with the exported `normalizeEmail` function. Persistence conversions store the normalized email; repositories, login and provisioning must use the same function for matching and uniqueness. Never apply email normalization to passwords or password hashes.
 
 ### 3. Define carts with inline entries
 
-- Define cart `id`, owner `userId` and `items`. Each item contains only a `productId` and a positive safe-integer `quantity`.
+- Define carts with a nonempty string owner `userId` and `items`, without a separate cart `id`. The `userId` uniquely identifies the user's cart. Each item contains only a numeric `productId` and a positive safe-integer `quantity`.
 - Keep the item type and conversion logic beside the cart model rather than introducing a separate cart-item file.
 - Reject invalid entry shapes, missing product references, duplicate product IDs within one cart and invalid quantities. Product existence is checked by services because it requires the product repository.
 - Do not persist product prices, client-calculated totals or embedded copies of products. Current product data is resolved when a response is built.
@@ -60,7 +61,7 @@ Define domain types and the functions that check and convert persisted data.
 ### 6. Set collection-level invariants
 
 - Store products, users and carts as JSON arrays; store settings as a JSON object. A structurally valid JSON document can still be invalid application data.
-- Document that [Task 4](Task_4.md) must validate every collection member and reject duplicate entity IDs, duplicate normalized user login keys and more than one cart per user.
+- Document that [Task 4](Task_4.md) must validate every collection member and reject duplicate product and user IDs, duplicate normalized user login keys and duplicate cart `userId` values (more than one cart per user).
 - Do not silently drop bad rows, keep the first duplicate or replace a corrupt collection with an empty array.
 - Preserve these invariants both when loading and before persisting repository changes.
 
@@ -79,12 +80,20 @@ Define domain types and the functions that check and convert persisted data.
 
 ## Acceptance checks
 
-- [ ] Invalid persisted fields are rejected, not trusted through type assertions.
-- [ ] Password hashes survive persistence conversion but plaintext passwords are never persisted.
-- [ ] Cart quantities must be positive integers.
-- [ ] Batch sizes 10 and 20 pass; 9, 21, fractional values and strings fail.
-- [ ] Valid records survive a persistence round trip.
+- [x] Invalid persisted fields are rejected, not trusted through type assertions.
+- [x] Password hashes survive persistence conversion but plaintext passwords are never persisted.
+- [x] Cart quantities must be positive safe integers.
+- [x] Batch sizes 10 and 20 pass; 9, 21, fractional values and strings fail.
+- [x] Valid records survive a persistence round trip.
 
-Exercise these cases in the focused repository and feature tests introduced in later tasks.
+## Implementation and verification
+
+- Implemented all four models and their explicit conversions. Outgoing conversions revalidate values and copy only recognized fields, including nested product ratings and cart items.
+- Invalid records throw the existing `AppError` with code `PERSISTENCE_ERROR`, without including raw record data.
+- [Model tests](../../tests/models.test.ts) cover round trips, field validation, numeric ordering, email normalization, duplicate cart products and exclusion of runtime-only fields.
+- Model and HTTP error-boundary tests passed (92 tests); strict typecheck and production build passed.
+- User provisioning and strict hash encoding checks remain deferred to Tasks 10 and 6. No local user file was created, modified or certified as valid.
+- Collection uniqueness and product-existence checks remain repository/service work in Tasks 4 and 9.
+- See the [README data setup](../../README.md#private-data-and-later-tasks) to reconstruct ignored development JSON files.
 
 Next: [Task 3: Implement storage](Task_3.md).

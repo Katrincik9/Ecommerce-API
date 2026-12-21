@@ -32,9 +32,9 @@ Provide entity-specific operations through `StorageAdapter` and model conversion
 
 ### 3. Enforce uniqueness
 
-- Track product, user and cart IDs while converting collections and reject duplicates.
+- Track product and user IDs while converting collections and reject duplicates.
 - For users, also reject duplicate login keys according to the email policy selected in Task 2. Case variants must not bypass a case-insensitive policy.
-- For carts, reject duplicate owners as well as duplicate cart IDs. One user must not have two competing persisted carts.
+- For carts, reject duplicate `userId` values. A cart is identified by its owner, without a separate cart ID.
 - Apply the same checks to the candidate collection before writes. Do not repair corruption by arbitrarily retaining one record.
 
 ### 4. Implement product reads
@@ -54,7 +54,7 @@ Provide entity-specific operations through `StorageAdapter` and model conversion
 ### 6. Implement owner-scoped cart operations
 
 - Provide lookup by trusted user ID and replacement/clear operations scoped to that user ID.
-- Generate a new cart ID server-side on the first write, for example with `randomUUID`; retain an existing cart's ID and owner on later writes.
+- Use the trusted `userId` to identify a cart on its first and subsequent writes; do not generate a separate cart ID.
 - Replace only the matching cart's items and preserve every other user's cart. Copy entries rather than retaining a caller-owned mutable array.
 - A read with no stored cart returns absence for the service to present as an empty view. Clearing an absent cart can remain a no-op; it must not affect other users.
 - Do not accept an owner or cart ID from the replacement DTO.

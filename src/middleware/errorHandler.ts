@@ -1,8 +1,6 @@
 import type { ErrorRequestHandler } from 'express';
 import { AppError } from '../errors/AppError.js';
 
-export type ErrorLogger = Pick<Console, 'error'>;
-
 function isParserError(error: unknown, type: string, status: number): boolean {
   return (
     error instanceof Error &&
@@ -13,38 +11,28 @@ function isParserError(error: unknown, type: string, status: number): boolean {
   );
 }
 
-export function createErrorHandler(logger: ErrorLogger = console): ErrorRequestHandler {
-  return (error: unknown, request, response, next) => {
-    if (response.headersSent) {
-      next(error);
-      return;
-    }
+export const errorHandler: ErrorRequestHandler = (error: unknown, request, response, next) => {
+  if (response.headersSent) {
+    next(error);
+    return;
+  }
 
-    if (isParserError(error, 'entity.parse.failed', 400)) {
-      response.status(400).json({
-        error: { code: 'VALIDATION_ERROR', message: 'Malformed JSON request body' },
-      });
-      return;
-    }
-    if (isParserError(error, 'entity.too.large', 413)) {
-      response.status(413).json({
-        error: { code: 'PAYLOAD_TOO_LARGE', message: 'JSON request body exceeds 16 KiB' },
-      });
-      return;
-    }
-    if (error instanceof AppError && error.status < 500) {
-      response.status(error.status).json({
-        error: { code: error.code, message: error.message },
-      });
-      return;
-    }
+  let appError = error instanceof AppError ? error : undefined;
+  if (isParserError(error, 'entity.parse.failed', 400)) {
+    appError = new AppError('VALIDATION_ERROR', 'Malformed JSON request body');
+  } else if (isParserError(error, 'entity.too.large', 413)) {
+    appError = new AppError('PAYLOAD_TOO_LARGE', 'JSON request body exceeds 16 KiB');
+  }
 
-    logger.error('Unexpected request failure', {
+  if (!appError || appError.status >= 500) {
+    console.error('Unexpected request failure', {
       method: request.method,
-      code: error instanceof AppError ? error.code : 'INTERNAL_ERROR',
+      code: appError?.code ?? 'INTERNAL_ERROR',
     });
-    response.status(500).json({
-      error: { code: 'INTERNAL_ERROR', message: 'Internal server error' },
-    });
-  };
-}
+    appError = new AppError('INTERNAL_ERROR', 'Internal server error');
+  }
+
+  response.status(appError.status).json({
+    error: { code: appError.code, message: appError.message },
+  });
+};

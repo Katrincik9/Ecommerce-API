@@ -102,10 +102,23 @@ npm install --save-dev typescript tsx @types/node @types/express@5 @types/jsonwe
 
 ## Acceptance checks
 
-- [ ] The project type-checks and builds.
-- [ ] The server starts with valid configuration and fails clearly with invalid configuration.
-- [ ] Importing `app.ts` does not start a server.
-- [ ] Malformed JSON produces a client error rather than an unhandled exception.
-- [ ] No mappers, validators or storage-records directories are introduced.
+- [x] The project type-checks and builds.
+- [x] The server starts with valid configuration and fails clearly with invalid configuration.
+- [x] Importing `app.ts` does not start a server.
+- [x] Malformed JSON produces a client error rather than an unhandled exception.
+- [x] No mappers, validators or storage-records directories are introduced.
+
+## Verification results
+
+Verified on 2026-12-21 with Node.js 24.19.0:
+
+- `npm run typecheck` and `npm run build` passed.
+- `npm test -- tests\app.test.ts tests\config.test.ts` passed: 42 tests covering configuration, import-safe application construction, middleware order, the exact 16 KiB body limit, malformed JSON, asynchronous errors and safe error responses/logging.
+- `npm run dev` and `npm start` were run separately with temporary test configuration. Both served the expected JSON 404 response and returned the standard 400 response for malformed JSON over HTTP.
+- Both commands rejected an invalid `PORT` and a missing `JWT_SECRET`, exited with code 1 and identified the invalid variable without printing its value or the generated test secret.
+- Temporary server processes were stopped and both test ports were confirmed to have no listener.
+- Required directories, tracked package/lock/compiler/environment-example files and ignore rules were checked. No application source changes were needed.
+
+This verifies the API foundation only. Feature endpoints, filesystem persistence and working user provisioning remain later-task responsibilities.
 
 Next: [Task 2: Define models and persisted data](Task_2.md).
