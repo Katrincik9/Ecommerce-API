@@ -19,7 +19,6 @@ Prepare an Express 5 and TypeScript backend following the agreed structure.
 
 - `typescript`, `tsx`: strict compilation and running TypeScript during development.
 - `@types/node`, `@types/express` (version 5), `@types/jsonwebtoken`: Node.js and library type definitions.
-- `vitest`, `supertest`, `@types/supertest`: automated tests and HTTP integration tests.
 
 REST and MVC are design choices, not additional package dependencies. Models handle persisted-data validation and conversion; DTOs handle request validation and response conversion, so no separate mapper or validation framework is required.
 
@@ -31,16 +30,16 @@ REST and MVC are design choices, not additional package dependencies. Models han
 - `src/errors/AppError.ts`: defines expected application errors and stable codes.
 - `src/middleware/errorHandler.ts`: formats HTTP errors without exposing internal details.
 - `package.json`, `tsconfig.json`, `.env.example`, `.gitignore`, `README.md`.
-- Folders: `config`, `errors`, `models`, `dtos`, `controllers`, `routes`, `middleware`, `services`, `repositories`, `storage` and `data` under `src`; `docs` and `tests` at the project root.
+- Folders: `config`, `errors`, `models`, `dtos`, `controllers`, `routes`, `middleware`, `services`, `repositories`, `storage` and `data` under `src`; `docs` at the project root.
 
 ## Implementation steps
 
 ### 1. Initialize the package and compiler
 
 - Run `npm init -y` from the project root. Declare the supported Node.js runtime in the package and README so local development and deployment use compatible built-in APIs.
-- Enable TypeScript `strict` checking. Include application and test files in type-checking; make the production build emit the server and its imports to a documented output directory.
-- Choose one module convention and align the package `type`, TypeScript module resolution, imports and test runner with it. For Node ESM, use Node-compatible resolution and runtime-compatible import extensions.
-- Keep `app.ts` responsible for creating/configuring an application. Only `server.ts` may open the listening socket. This separation lets HTTP tests import the application without starting a background server.
+- Enable TypeScript `strict` checking. Include application files in type-checking; make the production build emit the server and its imports to a documented output directory.
+- Choose one module convention and align the package `type`, TypeScript module resolution and imports with it. For Node ESM, use Node-compatible resolution and runtime-compatible import extensions.
+- Keep `app.ts` responsible for creating/configuring an application. Only `server.ts` may open the listening socket. Importing the application must not start a background server.
 
 ### 2. Install only the required packages
 
@@ -48,7 +47,7 @@ Run these commands from the project root:
 
 ```powershell
 npm install express@5 jsonwebtoken
-npm install --save-dev typescript tsx @types/node @types/express@5 @types/jsonwebtoken vitest supertest @types/supertest
+npm install --save-dev typescript tsx @types/node @types/express@5 @types/jsonwebtoken
 ```
 
 - Commit the dependency manifest and lockfile when version control is initialized; the lockfile makes subsequent installations reproducible.
@@ -58,9 +57,8 @@ npm install --save-dev typescript tsx @types/node @types/express@5 @types/jsonwe
 ### 3. Define executable development commands
 
 - Provide `dev` to run the TypeScript entry point with `tsx`, optionally in watch mode; provide `build` to compile production code and `start` to run the emitted server with Node.
-- Provide `typecheck` with `tsc --noEmit` and `test` with a non-watch run such as `vitest run`. A non-watch test command can terminate normally in CI.
-- Ensure `start` points to the actual compiler output, rather than assuming an output path. Test files should be checked but need not be shipped in the production build.
-- Document that tests arrive in later tasks: a runner reporting no tests at this stage is not evidence that features have been verified.
+- Provide `typecheck` with `tsc --noEmit`.
+- Ensure `start` points to the actual compiler output, rather than assuming an output path.
 
 ### 4. Parse and validate configuration once at startup
 
@@ -73,7 +71,7 @@ npm install --save-dev typescript tsx @types/node @types/express@5 @types/jsonwe
 
 ### 5. Assemble the Express application
 
-- Export an application factory from `src/app.ts` so tests can supply isolated dependencies. Do not construct production storage or start a listener at module import time.
+- Export an application factory from `src/app.ts`. Do not construct production storage or start a listener at module import time.
 - Register `express.json()` before routes. Set an explicit request-size limit appropriate for the small JSON payloads and document it.
 - Mount the route module when it is implemented, then handle unmatched paths and finally register the four-argument Express error handler.
 - Let Express 5 forward rejected asynchronous route handlers to that handler. Ensure asynchronous middleware also returns/awaits its work so failures are not detached.
@@ -98,7 +96,7 @@ npm install --save-dev typescript tsx @types/node @types/express@5 @types/jsonwe
 1. Run `npm run typecheck` and `npm run build`.
 2. With valid configuration, run the documented development and built-server commands separately; stop each listener after checking startup.
 3. Remove a required variable or use an invalid port and confirm startup fails clearly without printing secrets.
-4. Import/create the application in a test and confirm no socket is opened. Send malformed JSON to a JSON-handling endpoint once routes exist and assert the standard 400 body.
+4. Manually import/create the application and confirm no socket is opened. Send malformed JSON to a JSON-handling endpoint once routes exist and confirm the standard 400 body.
 
 ## Acceptance checks
 
@@ -113,12 +111,13 @@ npm install --save-dev typescript tsx @types/node @types/express@5 @types/jsonwe
 Verified on 2026-12-21 with Node.js 24.19.0:
 
 - `npm run typecheck` and `npm run build` passed.
-- `npm test -- tests\app.test.ts tests\config.test.ts` passed: 42 tests covering configuration, import-safe application construction, middleware order, the exact 16 KiB body limit, malformed JSON, asynchronous errors and safe error responses/logging.
-- `npm run dev` and `npm start` were run separately with temporary test configuration. Both served the expected JSON 404 response and returned the standard 400 response for malformed JSON over HTTP.
-- Both commands rejected an invalid `PORT` and a missing `JWT_SECRET`, exited with code 1 and identified the invalid variable without printing its value or the generated test secret.
-- Temporary server processes were stopped and both test ports were confirmed to have no listener.
+- `npm run dev` and `npm start` were run separately with temporary configuration. Both served the expected JSON 404 response and returned the standard 400 response for malformed JSON over HTTP.
+- Both commands rejected an invalid `PORT` and a missing `JWT_SECRET`, exited with code 1 and identified the invalid variable without printing its value or the generated temporary secret.
+- Temporary server processes were stopped and both temporary ports were confirmed to have no listener.
 - Required directories, tracked package/lock/compiler/environment-example files and ignore rules were checked. No application source changes were needed.
 
 This verifies the API foundation only. Feature endpoints, filesystem persistence and working user provisioning remain later-task responsibilities.
+
+Startup error handling was subsequently simplified to one try/catch: configuration and synchronous startup failures now log `Server startup failed.` and exit with code 1, without identifying the invalid variable. Asynchronous listener failures retain their separate error handler.
 
 Next: [Task 2: Define models and persisted data](Task_2.md).

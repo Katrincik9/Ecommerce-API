@@ -8,7 +8,7 @@ It exposes a JSON REST API and stores application data in JSON files without a d
 
 The architecture separates HTTP handling, business logic, domain models and persistence.
 
-This document describes the target architecture. Currently, the application foundation and domain models with persistence conversions are implemented. See [Implementation Phases](IMPLEMENTATION_PHASES.md) for progress and [Project Overview](PROJECT_OVERVIEW.md) for requirements.
+This document describes the target architecture. Currently, the application foundation, domain models with persistence conversions and JSON storage adapter are implemented. Storage is not yet wired into repositories or application endpoints. See [Implementation Phases](IMPLEMENTATION_PHASES.md) for progress and [Project Overview](PROJECT_OVERVIEW.md) for requirements.
 
 ## Project Structure
 
@@ -25,7 +25,6 @@ This document describes the target architecture. Currently, the application foun
 | `src/middleware/` | Handles authentication, authorization and HTTP errors. |
 | `src/errors/` | Defines application errors. |
 | `src/data/` | Stores development JSON data. |
-| `tests/` | Contains automated tests. |
 
 No separate mapper, validator or storage-record directories are required.
 
@@ -68,7 +67,7 @@ Two entry points have distinct responsibilities:
 - `app.ts` creates and configures the Express application without starting a server.
 - `server.ts` loads configuration, assembles dependencies and starts the HTTP listener.
 
-Dependencies are constructed once and injected where needed. Tests can create an application using isolated dependencies.
+Dependencies are constructed once and injected where needed.
 
 Middleware order:
 
@@ -149,7 +148,7 @@ See [Task 2](implementation/Task_2.md), [Task 3](implementation/Task_3.md) and [
 | Authentication | JWT |
 | Password hashing | Node.js `scrypt` |
 | Validation | Handwritten validation in DTOs and models |
-| Testing | Vitest and Supertest |
+| Verification | Typecheck, production build and manual behavioral checks |
 
 Additional constraints:
 

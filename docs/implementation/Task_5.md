@@ -2,7 +2,7 @@
 
 ## Goal
 
-Keep HTTP types, handwritten input-validation functions and response conversions together.
+Define what the API accepts and returns. Keep request validation and public response conversion beside their DTO types.
 
 ## Dependencies
 
@@ -17,69 +17,51 @@ Keep HTTP types, handwritten input-validation functions and response conversions
 
 ## Implementation steps
 
-### 1. Define the public HTTP types
+### 1. Define DTO types and validation functions
 
-- Keep request types, response types, validators and response-conversion functions together in the corresponding DTO file.
-- Define concrete contracts for login credentials/token responses, the product array, cart replacement/cart views and settings reads/updates.
-- Reuse model field types where appropriate without exposing entire private models. A request type describes accepted input; it does not prove a request is valid.
-- Use handwritten TypeScript guards and functions; no schema library, mapper directory or separate validators directory is required.
+- Keep request types, response types, handwritten validators and response conversions in the four DTO files above.
+- Make validators accept `unknown`, check the shape before accessing fields and return a concrete DTO.
+- Use the existing `AppError` for safe 400 validation errors. Do not coerce invalid values, include secrets in errors or return defaults for malformed input.
+- Document handling of extra fields and copy only accepted fields into returned DTOs.
 
-### 2. Validate from `unknown`
+**Why:** TypeScript types alone do not validate incoming HTTP data.
 
-- Have each input function accept `unknown`, check it and return a concrete request DTO. Narrow non-null objects and reject arrays where objects are required before accessing fields.
-- Throw the standard application validation error with a safe field-oriented message when checks fail. Do not include passwords, tokens or the full request body.
-- Never coerce unrelated types, silently discard malformed entries or return an empty success-shaped value.
-- Document handling of extra keys. In particular, reject pagination overrides, cart owner/identity fields and price fields rather than allowing them to influence behavior.
+### 2. Validate the product query
 
-### 3. Parse the catalogue offset completely
+- Default `offset` to zero only when absent. Otherwise require one complete non-negative decimal integer string whose value is a safe integer.
+- Reject empty, signed, fractional, exponent, trailing-character, repeated, array and object values. Do not use `parseInt` to validate.
+- Reject any public `limit` or `batchSize` query parameter. Return only the validated offset.
+- Confirm through manual HTTP requests in Task 8 that the configured query parser does not hide repeated offsets.
 
-- If `offset` is absent, return zero. If it is present, require exactly one scalar query string containing a complete non-negative decimal integer.
-- Reject arrays, nested objects, empty strings, signs, fractional/exponent forms and trailing characters. Check the string format before numeric conversion, then use `Number.isSafeInteger` on the result.
-- Do not use `parseInt` as validation: it would accept prefixes such as `10abc`. Do not use a truthy fallback that treats invalid input as an omitted offset.
-- Ensure the query parser exposes repeated keys as a non-scalar value, or check raw query multiplicity if the configured parser discards duplicates. Test `offset=1&offset=2` through HTTP, not just a hand-built object.
+**Why:** Clients choose where browsing continues; saved administrator settings alone choose the batch size.
 
-### 4. Reject client-controlled batch sizes
+### 3. Validate login, cart and settings bodies
 
-- Reject the presence of `limit` or `batchSize` on the public product query, including empty values and array/object forms.
-- Return only the validated offset. The service obtains the batch size from persisted settings, never from a client fallback.
-- Keep admin settings-body validation separate from public query validation.
+- Login: require a nonempty email string and a password string. Follow the Task 2 email policy; never trim or normalize the password.
+- Cart: require `{ "items": [...] }`. Each item needs a nonempty product ID and a positive safe-integer numeric quantity. Reject duplicate IDs, owner/cart identity fields and price overrides; create fresh item objects.
+- Accept `{ "items": [] }` as an empty replacement, but reject missing `items`.
+- Settings: require `batchSize` and reuse the model predicate for numeric integers from 10 to 20 inclusive.
 
-### 5. Validate login credentials without changing secrets
+**Why:** Each endpoint receives only the data its operation supports, before any service can save it.
 
-- Require an object containing a nonempty email/login string and password string.
-- Apply only the documented email-matching normalization. Do not trim, lowercase or otherwise modify the password; whitespace can be part of a valid password.
-- Treat missing/wrongly typed fields as 400 validation errors. Well-formed credentials that do not authenticate become 401 in the auth service, not in this validator.
+### 4. Build public responses explicitly
 
-### 6. Validate complete cart replacement input
+- Products: return an array containing only public product fields, without pagination metadata.
+- Login: return the token and only deliberately public identity fields, never a private user model.
+- Cart: use service-supplied product data and the unavailable-product representation defined in Task 9. Do not invent prices for missing products.
+- Settings: return the public `batchSize` object. Copy allowed fields explicitly instead of spreading internal models.
 
-- Require `{ "items": [...] }`, including an array even when the intended cart is empty.
-- Validate each entry as an object with a nonempty product-ID string and a positive safe-integer numeric quantity. Reject zero, negatives, fractions, numeric strings and unsafe integers.
-- Track product IDs and reject duplicates rather than guessing whether quantities should be merged.
-- Reject owner/cart identity and price overrides. Build fresh validated entries so unrecognized data cannot leak into persistence.
-- Treat `[]` as a valid complete replacement that empties the cart; absence of `items` is not equivalent to an empty cart.
+**Why:** Public responses must stay predictable and must not leak private fields as models change.
 
-### 7. Validate the settings patch
+## Scope and limits
 
-- Require an object containing `batchSize` and apply the shared settings-model predicate.
-- Accept numeric 10 through 20 inclusive; reject strings, nulls, fractions and values outside the range.
-- Return a small typed update DTO. Keep the service-level recheck because DTOs protect HTTP boundaries only.
-
-### 8. Build responses explicitly
-
-- Convert products into the documented public fields and return a bare product array, not `{ items, total, limit }`.
-- Convert login results to a token response and only any intentionally public identity fields. Never spread a private user model into it.
-- Build cart views from owner-scoped cart items plus service-supplied current product information. Include a documented unavailable indication for removed products; do not invent a zero price for them.
-- Convert settings to the public `batchSize` object. Copy only allowlisted fields so future model additions cannot accidentally become public.
-
-### 9. Leave use-case checks in their owning layer
-
-- DTO functions must not read files, query repositories, verify tokens or fetch roles.
-- Product existence belongs to `CartService`; trusted ownership comes from authentication; current-role enforcement belongs to admin middleware/service composition.
-- Model persistence conversion remains in `src/models`. Do not introduce DTO-to-model mapping as a second domain-construction layer.
+- DTOs do not access storage, check product existence, verify passwords/tokens or authorize users.
+- Keep persistence conversion in models and use-case checks in services.
+- Do not add a schema dependency, mapper layer or separate validators directory.
 
 ## Verification procedure
 
-Exercise the validators through the HTTP tests in Tasks 7 through 9:
+Manually check DTO validation while implementing this task, then verify HTTP parsing and response shapes in Tasks 7 through 9:
 
 | Input | Expected result |
 |---|---|
@@ -93,7 +75,8 @@ Exercise the validators through the HTTP tests in Tasks 7 through 9:
 | Duplicate products or invalid quantities | 400, no write |
 | Settings 10/20 versus 9/21/`"10"` | Accept boundaries; reject invalid values |
 
-Assert actual response shapes and the absence of private fields, not just status codes.
+Check actual response shapes and the absence of private fields, not just status codes.
+Run `npm run typecheck` and `npm run build`.
 
 ## Acceptance checks
 
@@ -102,7 +85,5 @@ Assert actual response shapes and the absence of private fields, not just status
 - [ ] Catalogue responses are product arrays without pagination metadata.
 - [ ] User responses exclude password hashes.
 - [ ] No DTO-to-model mapper or separate validators directory is introduced.
-
-Test these behaviors through the HTTP tests in Tasks 7 through 9.
 
 Next: [Task 6: Implement password and token services](Task_6.md).

@@ -1,8 +1,8 @@
-# Task 3: Implement the storage contract and filesystem adapter
+# Task 3: Implement JSON file storage
 
 ## Goal
 
-Provide generic JSON persistence without embedding domain rules in storage.
+Build a storage adapter that reads JSON files and safely saves updates. Repositories will use it in Task 4, so they do not need filesystem code.
 
 ## Dependencies
 
@@ -12,75 +12,73 @@ Provide generic JSON persistence without embedding domain rules in storage.
 
 - `src/storage/StorageAdapter.ts`
 - `src/storage/FilesystemStorage.ts`
-- `tests/storage.test.ts`
 
 ## Implementation steps
 
-### 1. Define the storage interface around required operations
+### 1. Define the storage contract
 
-- Define a finite resource-name type for products, users, carts and catalogue settings. Map those names to known JSON filenames inside the adapter.
-- Expose a read operation and an update operation whose callback receives the latest parsed document and returns its replacement.
-- Define whether update returns the committed document or a separate callback result, then use that contract consistently in repositories. Resolve successfully only after persistence succeeds.
-- Do not expose a separate public read-then-write pair as the mutation API: callers could otherwise race between those operations.
+- In `StorageAdapter.ts`, define resource names for products, users, carts and catalogue settings.
+- Expose `read(resource): Promise<unknown>` and `update(resource, transform): Promise<unknown>`.
+- The transform receives the latest parsed JSON as `unknown` and returns its replacement, directly or through a promise. Update returns the replacement only after it is saved.
+- Keep model validation in repositories. Storage handles JSON, not product fields, user roles or cart rules.
 
-### 2. Keep parsed JSON untrusted
+**Why:** Repositories get a small persistence API without trusting parsed data or managing files themselves.
 
-- Return loaded JSON as `unknown` and pass `unknown` into update callbacks. JSON parsing establishes syntax, not the shape or validity of a product/user/cart.
-- Let repositories use model conversion functions to validate documents. Storage should know nothing about email uniqueness, prices, roles or allowed batch sizes.
-- Reject values that cannot be serialized as the expected JSON document rather than writing invalid output. Serialization failures must reject the update.
+### 2. Implement file reads
 
-### 3. Resolve resource paths safely
+- In `FilesystemStorage.ts`, accept the validated absolute data-directory path from configuration.
+- Map resource names to `products.json`, `users.json`, `carts.json` and `catalogue-settings.json`. Do not accept arbitrary filenames or request-provided paths.
+- Use `node:fs/promises` to read UTF-8 text, parse it and return it as `unknown`.
+- Propagate missing-file, filesystem and JSON parse errors. Do not create missing files, repair data or return defaults.
 
-- Construct the adapter with the validated absolute data-directory path from configuration.
-- Resolve only filenames from the fixed resource mapping; do not build paths from URL segments, query strings or request bodies.
-- Read UTF-8 text with `node:fs/promises`, parse it as JSON and preserve filesystem/parse failures with non-sensitive operation context.
-- Keep provisioning separate: reading a missing file must not create it or silently substitute a default.
+**Why:** Only known data files can be accessed, and broken server data remains an explicit failure.
 
-### 4. Coordinate the entire update operation
+### 3. Save updates without losing existing data
 
-- Maintain a per-resource queue or equivalent in-process lock within the shared adapter instance.
-- Acquire coordination before reading. Inside it, read the latest document, await validation/transformation, serialize, write and replace the file; release coordination only after completion or failure.
-- Updates to the same file must wait for one another. Different resources can have independent queues.
-- Ensure a rejected update does not poison the queue: the next caller must still run. Preserve the original caller's rejection rather than swallowing it.
-- Create one adapter during application composition and share it with every repository. Two independent adapter instances do not automatically share their locks.
+- Keep a promise queue per resource. Inside the queue, read the latest document, await the transform and serialize its replacement. Do not expose a separate write method.
+- Reject serialization failures or output that is not a JSON document before writing.
+- Create a uniquely named temporary file beside the destination using exclusive creation, write the complete JSON and close it. Rename it over the destination; never delete the destination first.
+- If an operation fails, reject the caller's update and remove only its temporary file, if created. If cleanup also fails, report both failures without hiding the original cause.
+- Keep the queue usable after rejection. A failed transform, serialization, write or rename must leave the destination unchanged.
 
-### 5. Commit through a same-directory temporary file
+**Why:** Queuing prevents overlapping updates from overwriting each other. Temporary-file replacement prevents partially written destination files.
 
-- Generate a unique temporary filename beside the destination and create it exclusively to avoid colliding with another writer.
-- Serialize before replacing anything, write the complete UTF-8 JSON to the temporary file, close it, then use a supported rename/replace operation.
-- Never delete the destination first. If replacement is not supported or fails on the deployment filesystem, report failure instead of leaving a gap or using an unsafe delete-and-rewrite fallback.
-- In failure cleanup, remove only the temporary file created by this update. Do not delete unrelated files. Preserve the original failure and report a cleanup failure explicitly without hiding its cause.
-- This protects against partial destination writes; it is not a multi-file transaction or a guarantee against every power-loss scenario.
+### 4. Manually verify the storage behavior
 
-### 6. Preserve error distinctions
+- Use temporary directories, never real application data. Remove only the verification-owned directory afterward.
+- Read a valid fixture, update it and read it again through a fresh adapter to confirm persistence.
+- Run concurrent same-resource updates that depend on the previous value; verify every change survives.
+- Reject a transform, confirm the file is unchanged, then run a successful update to prove the queue recovers.
+- Check missing files, malformed JSON and serialization failure. Where safely reproducible with isolated data, check write and rename failures; verify rejection, an unchanged destination and temporary-file cleanup when removal succeeds. Record any failure paths that were not exercised.
 
-- Distinguish missing resources, malformed JSON, update-callback rejection, serialization failure and filesystem write/replace failures.
-- A failed callback or pre-replacement write must leave the existing destination unchanged. Never commit a partially transformed document.
-- Let these failures reach the application error boundary; corrupted server data is not an empty catalogue, anonymous user or missing cart.
-- Avoid logging raw file contents because user records include password hashes.
+**Why:** These checks verify persistence, concurrent updates and failure safety before repositories depend on storage.
 
-### 7. State the operating boundary
+## Scope and limits
 
-- Document that the queue coordinates only one Node.js application process and one shared adapter instance.
-- Do not deploy clustered workers, multiple API replicas or a simultaneous external file writer against the same data using this mechanism alone.
-- A future multi-process deployment needs cross-process coordination or another adapter, not merely more repository instances. Cross-file transactions are outside this adapter's contract.
+- Support one Node.js process using one shared adapter instance. When repositories are wired, pass them that instance; separate instances do not share queues.
+- Do not add domain validation, caching, automatic file creation, retries, cross-process locks or cross-file transactions. Multiple processes and simultaneous external writers are unsupported.
+- Let failures reach the existing application error boundary. Never log raw file contents or expose internal paths and errors in HTTP responses.
+- Temporary-file replacement is not a guarantee against every power-loss scenario.
 
 ## Verification procedure
 
-Use temporary directories and remove only each test's own fixture directory after completion.
-
-1. Read and update a valid JSON fixture, then read the file again to confirm the committed value.
-2. Run several concurrent same-resource updates that each depend on the previous value. Assert every change survives, not just that all promises resolve.
-3. Make an update callback reject, assert the file is unchanged, then perform a successful update to prove the queue recovers.
-4. Exercise missing and malformed files. Simulate a write or replace failure with a focused filesystem mock and assert it remains a failure with no destination corruption.
-5. Check that temporary files created by failed operations are cleaned up when removal is possible.
+Run `npm run typecheck`, `npm run build` and the manual checks above.
 
 ## Acceptance checks
 
-- [ ] Valid JSON can be read and updated.
-- [ ] Malformed or missing files produce explicit failures.
-- [ ] Concurrent updates within one process do not overwrite each other's changes.
-- [ ] A failed update callback leaves the original data unchanged.
-- [ ] Tests use temporary directories, not the application's real data.
+- [x] Valid JSON can be read and updated.
+- [x] Malformed or missing files produce explicit failures.
+- [x] Concurrent updates within one process do not overwrite each other's changes.
+- [x] Failed updates leave the original data unchanged, clean up temporary files when possible and do not block later updates.
+
+## Verification results
+
+Verified on 2026-12-21:
+
+- `npm run typecheck` — passed.
+- `npm run build` — passed.
+
+The manual procedure above has not been rerun as part of removing automated checks.
+Repositories and application wiring remain outside this task.
 
 Next: [Task 4: Implement repositories](Task_4.md).

@@ -12,11 +12,11 @@ None.
 
 ### 1. Establish the project root
 
-- Use `ecommerce-api` as the root for source code, tests, package configuration and documentation. Run later package commands from this directory, not its parent.
+- Use `ecommerce-api` as the root for source code, package configuration and documentation. Run later package commands from this directory, not its parent.
 - If the directory already exists, reuse it. Do not delete or recreate existing work merely to reproduce the structure.
 - Do not initialize a package or add source files yet; this task establishes locations only.
 
-### 2. Create the application and test folders
+### 2. Create the application folders
 
 Create any missing directories shown below. Leave new application directories empty until the task that owns their implementation.
 
@@ -34,8 +34,7 @@ ecommerce-api/
 │   ├── repositories/
 │   ├── storage/
 │   └── data/
-├── docs/
-└── tests/
+└── docs/
 ```
 
 Each directory has a specific responsibility:
@@ -53,7 +52,6 @@ Each directory has a specific responsibility:
 | `src/repositories` | Load and update entity collections through the storage interface. |
 | `src/storage` | Read JSON and coordinate safe filesystem updates. |
 | `src/data` | Hold private runtime JSON files; never serve this directory publicly. |
-| `tests` | Hold automated tests and their temporary-data setup. |
 | `docs` | Hold implementation guides, research and presentation materials. |
 
 Keep all directory names lowercase. Later TypeScript file names can use the PascalCase names specified in their tasks; directory casing must still match exactly on case-sensitive systems.

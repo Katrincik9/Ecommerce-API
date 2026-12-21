@@ -44,16 +44,16 @@ use the configured secret string consistently for HS256 signing/verification.
 
 Production `DATA_DIR` must live outside disposable source/build output (for
 example, a persistent volume). It is never inferred from `dist`. Configuration
-validates the path, not filesystem contents or permissions; storage initialization
-and data validation belong to subsequent tasks.
+validates the path, not filesystem contents or permissions. Storage checks files
+when accessed; repository-level data validation and application wiring remain
+for Task 4.
 
 ## Commands
 
 | Command | Purpose |
 | --- | --- |
 | `npm run dev` | Run `src/server.ts` through `tsx`, loading local environment values |
-| `npm run typecheck` | Strictly check application and test TypeScript without emitting files |
-| `npm test` | Run Vitest once, without watch mode |
+| `npm run typecheck` | Strictly check application TypeScript without emitting files |
 | `npm run build` | Compile only production source to `dist` |
 | `npm start` | Run the compiled `dist/server.js`, loading local environment values |
 
@@ -63,7 +63,7 @@ use `npm ci` for reproducible subsequent installations.
 
 ## Application and errors
 
-`src/app.ts` exports `createApp(config, routes?)`; HTTP tests can supply a router.
+`src/app.ts` exports `createApp(routes?)` with an optional router.
 The error middleware logs directly through `console.error`. Only `src/server.ts`
 opens a listening socket. Future route modules are mounted after JSON parsing,
 before the unmatched-route handler and final four-argument error middleware.
@@ -85,10 +85,29 @@ credentials or internal details. Server logs record a failure event, HTTP method
 and application error code, not raw errors, bodies, URLs, headers or configuration.
 Errors after response headers have been sent are delegated to Express.
 
-Foundation tests cover configuration and the HTTP error boundary with an injected
-test-only router. Model tests cover persisted-data validation and conversion.
-Feature/storage/authentication tests arrive in later tasks; the current tests do
-not verify those features.
+Verification uses `npm run typecheck`, `npm run build` and manual checks described
+in the implementation tasks. Use isolated temporary data for behavioral checks,
+never real runtime files. Automated tests and their tooling are not maintained.
+
+## JSON storage
+
+`FilesystemStorage` accepts the configured absolute data-directory path and
+implements `StorageAdapter.read(resource)` and `update(resource, transform)`.
+Resources are limited to products, users, carts and catalogue settings. Parsed
+JSON is returned as `unknown`; repositories and models handle domain validation.
+
+Updates read the latest document inside a per-resource queue, await the transform
+and serialize its replacement. A uniquely named, exclusively created temporary
+file is written and closed before being renamed over the destination. Updates
+resolve only after persistence succeeds. Failures reject without replacing the
+original data, clean up their temporary file when possible and do not block
+later updates. Cleanup failures are reported alongside the original error.
+
+Use one shared adapter instance in one Node.js process. Separate instances,
+external writers, cross-file transactions and full power-loss durability are
+not supported. Missing, malformed or inaccessible files fail explicitly; storage
+does not create initial data or repair it. The adapter is not yet wired into
+application endpoints.
 
 ## Private data and later tasks
 
@@ -117,7 +136,7 @@ Mutable JSON files are ignored, so a checkout alone is not a provisioned dataset
 - Task 6 supplies the password-hashing service. Task 10 provisions valid users;
   do not invent hashes or create a placeholder users file before exclusive
   provisioning. Existing local sample files are not validated by this task.
-- Task 3 supplies storage, which must report missing, corrupt or inaccessible
+- Task 3 implements storage, which reports missing, corrupt or inaccessible
   files rather than generating empty files or replacing bad data.
 
 For custom local data paths, keep them outside the repository or add a matching

@@ -68,14 +68,14 @@ Define domain types and the functions that check and convert persisted data.
 ### 7. Prepare initial private data
 
 - Create valid sample products, `[]` for carts and settings such as `{ "batchSize": 10 }` under the configured data directory.
-- Use at least 45 products in the pagination test fixture introduced later. The initial development catalogue may be smaller.
+- Use at least 45 products in the isolated pagination verification dataset introduced later. The initial development catalogue may be smaller.
 - Supply real encoded hashes using the password service once available, or defer user-file creation to [Task 10](Task_10.md). If provisioning uses exclusive file creation, do not first create a placeholder users file.
 - Never invent a hash that is described as a working credential. Keep local account inputs and mutable runtime data out of version control; document how to reconstruct the dataset.
 
 ## Verification procedure
 
 - Exercise valid model-to-persistence-to-model round trips and compare the meaningful fields.
-- Include nulls, wrong primitive types, missing required fields, invalid roles and invalid cart quantities in the focused repository/feature tests.
+- Manually check nulls, wrong primitive types, missing required fields, invalid roles and invalid cart quantities using isolated data.
 - Check settings at 10 and 20, and reject 9, 21, fractional numbers and strings. Confirm a stored password hash is preserved byte-for-byte without ever persisting a plaintext password.
 
 ## Acceptance checks
@@ -90,8 +90,7 @@ Define domain types and the functions that check and convert persisted data.
 
 - Implemented all four models and their explicit conversions. Outgoing conversions revalidate values and copy only recognized fields, including nested product ratings and cart items.
 - Invalid records throw the existing `AppError` with code `PERSISTENCE_ERROR`, without including raw record data.
-- [Model tests](../../tests/models.test.ts) cover round trips, field validation, numeric ordering, email normalization, duplicate cart products and exclusion of runtime-only fields.
-- Model and HTTP error-boundary tests passed (92 tests); strict typecheck and production build passed.
+- Strict typecheck and production build passed.
 - User provisioning and strict hash encoding checks remain deferred to Tasks 10 and 6. No local user file was created, modified or certified as valid.
 - Collection uniqueness and product-existence checks remain repository/service work in Tasks 4 and 9.
 - See the [README data setup](../../README.md#private-data-and-later-tasks) to reconstruct ignored development JSON files.

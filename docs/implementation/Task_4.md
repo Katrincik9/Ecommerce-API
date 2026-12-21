@@ -2,7 +2,7 @@
 
 ## Goal
 
-Provide entity-specific operations through `StorageAdapter` and model conversion functions.
+Give services typed access to products, users, carts and settings without exposing JSON files or filesystem code.
 
 ## Dependencies
 
@@ -17,73 +17,53 @@ Provide entity-specific operations through `StorageAdapter` and model conversion
 
 ## Implementation steps
 
-### 1. Inject the storage contract
+### 1. Connect repositories to storage and models
 
-- Give each repository a constructor dependency typed as `StorageAdapter`. Do not instantiate or import `FilesystemStorage` inside repositories.
-- Associate each repository with its known resource name. Services should call entity operations, not choose filenames.
-- Keep repositories free of Express request/response types and HTTP status handling.
+- Give each repository a `StorageAdapter` constructor dependency and its fixed resource name. Do not create a filesystem adapter inside a repository.
+- Require arrays for products, users and carts, and an object for settings. Convert the complete document with the existing model functions before using any record.
+- Reject duplicate product/user IDs, duplicate emails under the Task 2 matching policy and duplicate cart owners. Do not repair invalid data.
+- Return converted models, not casts of parsed JSON. Use `undefined` for an absent entity; missing files, invalid records and storage failures remain errors.
 
-### 2. Validate complete loaded documents
+**Why:** Services receive valid domain data and can distinguish an ordinary missing entity from broken persistence.
 
-- After a read, require arrays for products/users/carts and a settings object for catalogue settings.
-- Convert every record with its corresponding function from `src/models`. Do not cast parsed JSON to a typed collection.
-- Validate the complete collection before searching or slicing it; an invalid record outside the requested page is still corrupted persisted data.
-- Return converted models rather than shared mutable storage objects.
+### 2. Add product and user lookups
 
-### 3. Enforce uniqueness
+- In `ProductRepository`, provide lookup by product ID and a batch read taking a non-negative safe-integer offset and positive safe-integer limit.
+- Sort products by the immutable-ID comparator from Task 2 before slicing. Return a short final batch or `[]` beyond the end.
+- In `UserRepository`, provide lookup by ID and email using the existing email-matching policy.
 
-- Track product and user IDs while converting collections and reject duplicates.
-- For users, also reject duplicate login keys according to the email policy selected in Task 2. Case variants must not bypass a case-insensitive policy.
-- For carts, reject duplicate `userId` values. A cart is identified by its owner, without a separate cart ID.
-- Apply the same checks to the candidate collection before writes. Do not repair corruption by arbitrarily retaining one record.
+**Why:** Catalogue browsing, cart product checks, login and current-role checks need these reads.
 
-### 4. Implement product reads
+### 3. Add owner-scoped cart operations
 
-- Provide a method taking a validated offset and limit, plus a method for exact product-ID lookup.
-- Sort the validated collection by the agreed immutable-ID comparator before selecting `slice(offset, offset + limit)`. Avoid mutating an externally shared array.
-- Return the remaining items for a short final batch and `[]` when the offset is at or beyond the end.
-- Defend repository arguments against invalid numeric ranges for non-HTTP callers. Do not accept client pagination policy here; the service supplies the settings-derived limit.
-- Exact lookup supports cart validation and response enrichment without exposing persistence details to services.
+- In `CartRepository`, provide lookup, full replacement and clearing by a trusted `userId`. Do not introduce a separate cart ID.
+- Perform changes inside `storage.update(...)`, validating the latest supplied collection and the replacement before returning plain persisted records.
+- Copy replacement items and change only that user's cart. Preserve every other user's records.
+- Return absence for an unstored cart. Clearing an absent cart may be a no-op.
 
-### 5. Implement user reads
+**Why:** Cart changes must stay isolated to their owner and must not overwrite another user's concurrent changes.
 
-- Provide lookup by ID for identity/role checks and lookup by email for login.
-- Use the same normalization/comparison rule as provisioning and model documentation. Never normalize passwords.
-- Return an explicit absent result, such as `undefined`, when a valid collection contains no match. Hashes stay available internally for password verification, but are not response DTOs.
+### 4. Add settings reads and updates
 
-### 6. Implement owner-scoped cart operations
+- In `CatalogueSettingsRepository`, read current settings and update only `batchSize` using the existing model rule.
+- Use `storage.update(...)` to validate and change the latest settings document, then convert the committed result back to a model.
+- Await persistence before returning success for settings or cart changes. Let failures propagate without returning an optimistic result.
 
-- Provide lookup by trusted user ID and replacement/clear operations scoped to that user ID.
-- Use the trusted `userId` to identify a cart on its first and subsequent writes; do not generate a separate cart ID.
-- Replace only the matching cart's items and preserve every other user's cart. Copy entries rather than retaining a caller-owned mutable array.
-- A read with no stored cart returns absence for the service to present as an empty view. Clearing an absent cart can remain a no-op; it must not affect other users.
-- Do not accept an owner or cart ID from the replacement DTO.
+**Why:** Saved settings must affect later requests, and successful mutations must mean the data was actually committed.
 
-### 7. Implement settings operations
+## Scope and limits
 
-- Read the settings object through its model conversion function.
-- Update only the supported `batchSize` field, using the shared model rule before persistence.
-- Return the committed settings rather than an optimistic result produced before the write completes. Do not cache settings indefinitely; changes must affect later product requests.
-
-### 8. Mutate against the latest coordinated state
-
-- Perform all read-dependent mutations inside `storage.update(...)`. Convert and validate the document supplied to that callback, not an earlier read.
-- Apply the owner/settings change, recheck resulting invariants and convert models back to plain persisted records.
-- Await the storage commit before returning success. If validation or writing fails, propagate the failure and leave the previous document intact.
-- Do not imply transactionality across products and carts; the storage contract coordinates individual files only.
-
-### 9. Separate absence from corruption
-
-- Use one documented not-found result consistently for ordinary missing entities. Services decide how that result maps to a use case.
-- Let invalid JSON, invalid records, duplicate data and I/O failures remain errors. Never catch all failures and return `undefined` or `[]`.
-- Keep failure messages free of password hashes and raw user records.
+- Keep HTTP handling, token checks and use-case rules out of repositories.
+- Do not add generic base repositories, caches, new validation layers or cross-file transactions.
+- Reuse Task 2 model conversions and Task 3 storage coordination; do not duplicate them.
 
 ## Verification procedure
 
-- In focused feature tests, use shuffled product IDs and assert deterministic ordering, adjacent pages, a partial page and an offset beyond the end.
-- Include malformed records and duplicate IDs/login keys/owners; verify they reject rather than producing partial results.
-- Update one user's cart in a two-user fixture, then load both carts to confirm ownership isolation.
-- Construct a fresh adapter/repository over the same temporary directory and assert cart/settings changes remain. Also test concurrent updates so a stale pre-read cannot overwrite another user's changes.
+- Manually check sorted product batches, exact lookups and absent entities using temporary JSON data.
+- Reject malformed records and duplicate IDs, emails or owners.
+- Update carts for two users, including concurrent updates, and confirm neither user's data is lost.
+- Recreate adapters/repositories over the same files and confirm cart/settings changes persist.
+- Run `npm run typecheck` and `npm run build`.
 
 ## Acceptance checks
 
@@ -92,7 +72,5 @@ Provide entity-specific operations through `StorageAdapter` and model conversion
 - [ ] Offset and limit select the expected records.
 - [ ] Updating one user's cart preserves other users' carts.
 - [ ] Settings and cart changes remain present after creating a new repository over the same files.
-
-Cover repository behavior through focused feature tests using temporary JSON data.
 
 Next: [Task 5: Define DTOs and request validation](Task_5.md).

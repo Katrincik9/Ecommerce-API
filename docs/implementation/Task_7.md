@@ -2,7 +2,7 @@
 
 ## Goal
 
-Connect pre-provisioned users to stateless JWT authentication.
+Let pre-registered users log in and let protected routes identify callers from Bearer tokens.
 
 ## Dependencies
 
@@ -15,72 +15,57 @@ Connect pre-provisioned users to stateless JWT authentication.
 - `src/middleware/authenticate.ts`
 - `src/routes/routes.ts`
 - `src/app.ts`, `src/server.ts`
-- `tests/auth.test.ts`
 
 ## Implementation steps
 
-### 1. Implement the login use case
+### 1. Implement login in `AuthService`
 
-- Inject `UserRepository`, `PasswordHashService` and `TokenService` into `AuthService`.
-- Find the user using the documented email-matching policy. If found, await password verification against the stored encoded hash.
-- Issue a token only after successful verification and use the persisted user's ID as its subject.
-- Return the token and only the intentionally public response data. Do not pass a private user model directly to Express.
-- Keep HTTP status selection in the error/controller boundary, not in the password or token service.
+- Inject `UserRepository`, `PasswordHashService` and `TokenService`.
+- Find the user under the existing email policy, verify the stored password hash and issue a token for the persisted user ID only after success.
+- Return the same 401 code and message for an unknown email and a wrong password, for example `INVALID_CREDENTIALS` / `Invalid email or password`.
+- Let repository failures, malformed hashes and token-signing failures remain server errors, not invalid credentials.
 
-### 2. Make failed credentials indistinguishable in the public contract
+**Why:** One use case connects user lookup, password verification and token issuance without revealing whether an email exists in error responses.
 
-- Return the same 401 code and message for an absent user and an incorrect password, such as `INVALID_CREDENTIALS` / `Invalid email or password`.
-- Do not reveal whether the email exists through different response fields or messages.
-- A malformed stored hash or failed repository read is not an incorrect password; propagate it as a server failure.
-- Matching messages alone do not guarantee timing indistinguishability. Do not claim that broader property without measuring and deliberately addressing it.
+### 2. Expose the public login endpoint
 
-### 3. Keep the controller thin
+- In `AuthController`, validate the body with the auth DTO, call the service and return the response DTO with 200.
+- Register public `POST /auth/login` in `routes.ts`, after JSON parsing.
+- Let centralized error handling return 400 for malformed input, 401 for invalid credentials and 500 for internal failures.
 
-- Read the body as untrusted input and call the auth DTO validator before invoking the service.
-- Await login, convert the result with the response DTO function and return 200 on success.
-- Allow application errors and unexpected failures to reach centralized handling. Do not duplicate validation or introduce a controller-level catch-all fallback.
-- Confirm malformed input returns 400 while well-formed invalid credentials return 401.
+**Why:** The controller translates HTTP input/output while the service owns the login operation.
 
-### 4. Register the login route centrally
+### 3. Add Bearer authentication middleware
 
-- Add `POST /auth/login` to `src/routes/routes.ts`.
-- Keep it public; applying bearer authentication to login would prevent users from obtaining their first token.
-- Register JSON parsing before mounting routes. Do not add registration, refresh-token or backend logout endpoints.
+- Require one nonempty Bearer token in `Authorization`. Reject missing, malformed, duplicate or combined credentials; do not read tokens from bodies or queries.
+- Match the scheme case-insensitively without changing token bytes. Verify through `TokenService` and call `next()` only after success.
+- Add an optional typed identity property to Express requests through declaration merging. Attach only the verified user ID and narrow it in protected handlers.
+- Return 401 with a Bearer challenge for known invalid/expired credentials. Unexpected verification failures go to centralized server-error handling.
 
-### 5. Implement bearer authentication middleware
+**Why:** Protected features can use a trusted caller identity instead of accepting user IDs from clients.
 
-- Read the `Authorization` header and require one unambiguous Bearer credential with a nonempty token. Reject missing, malformed, duplicate or combined credentials; do not accept a token from a query parameter or request body.
-- Treat the authentication scheme case-insensitively while preserving token bytes.
-- Verify through `TokenService`, attach only its typed identity and call `next()` once after success.
-- On a known invalid or expired token, raise a 401 error and do not invoke the protected handler. Let unexpected verification failures reach the server-error handler.
-- Return a Bearer authentication challenge consistently for protected-resource 401 responses.
+### 4. Wire dependencies and document logout
 
-### 6. Extend Express request typing safely
+- Compose one shared storage adapter, repositories, technical services, `AuthService`, controller and middleware; inject instances rather than creating them per request.
+- Use the same configured token service for issuing and verifying tokens. Keep app creation import-safe and listening in `server.ts`.
+- Update the README: client logout removes the token and private UI state; copied tokens remain valid until expiry, after which users log in again.
 
-- Use TypeScript declaration merging/module augmentation supported by the installed Express types to add an optional authenticated-identity property.
-- Include the declaration in type-checking. Keep it optional because public requests have no identity.
-- Narrow the property in protected handlers or use a shared authenticated-identity accessor that throws if the middleware invariant is violated.
-- Do not use `any`, a non-null assertion everywhere or a type cast to pretend middleware always ran.
+**Why:** Issuance and verification use the same configuration, with clear startup and token-lifetime behavior.
 
-### 7. Compose the dependency graph
+## Scope and limits
 
-- In application setup, create one shared storage adapter, then repositories, technical services, use-case services, controllers and routes in that order.
-- Inject configured instances rather than constructing dependencies within request handlers.
-- Let tests create the app with temporary data and a test secret; keep production startup and `listen` in `server.ts`.
-- Reuse the same token service for issuing and verifying tokens so issuer/audience/lifetime configuration stays consistent.
-
-### 8. Explain client logout accurately
-
-- Document that the frontend removes its access token and clears displayed user-specific state on logout.
-- A copied token remains valid until expiration; removing a local copy does not revoke it.
-- Require re-login after expiration. Do not imply refresh-token or session behavior that this API does not provide.
+- Do not add registration, refresh tokens, server-side sessions, logout endpoints or production debug routes.
+- Keep administrator-role checks for Task 8 and cart behavior for Task 9.
+- Identical credential error responses do not promise identical response timing.
 
 ## Verification procedure
 
-- Extend `tests/auth.test.ts` with HTTP cases for successful login, unknown user, wrong password and malformed body. Assert both error codes and public response fields.
-- Use temporary user data with hashes generated by the real password service; prepare reusable fixtures rather than rehashing unnecessarily for every assertion.
-- Test missing, malformed, altered and expired bearer credentials on a protected route. Until feature routes exist, use a test-only handler; do not add a production debug endpoint.
+- Send manual HTTP requests for successful login, unknown user, wrong password and malformed body. Check both error codes and public response fields.
+- Use temporary user data with hashes generated by the real password service; reuse this isolated dataset rather than rehashing unnecessarily for every check.
+- Check missing, malformed, altered and expired bearer credentials on a protected route once feature routes exist; do not add a production debug endpoint.
 - Verify a valid bearer token reaches the protected handler with the expected user ID and that neither response bodies nor logs expose hashes or credentials.
+- Include duplicate/combined credentials and scheme casing in manual middleware checks.
+- Run `npm run typecheck` and `npm run build`.
 
 ## Acceptance checks
 

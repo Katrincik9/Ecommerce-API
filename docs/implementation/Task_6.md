@@ -2,7 +2,7 @@
 
 ## Goal
 
-Provide focused technical services for password security and stateless access tokens.
+Provide password hashing/verification and JWT signing/verification for login and protected routes.
 
 ## Dependencies
 
@@ -12,78 +12,61 @@ Provide focused technical services for password security and stateless access to
 
 - `src/services/PasswordHashService.ts`
 - `src/services/TokenService.ts`
-- `tests/auth.test.ts`
 
 ## Implementation steps
 
-### 1. Implement asynchronous password hashing and verification
+### 1. Implement password hashing and verification
 
-- Expose promise-based operations such as `hash(password)` and `verify(password, encodedHash)`. Use callback-based `node:crypto` `scrypt`, optionally wrapped with `node:util` `promisify`; do not use `scryptSync` in request handling.
-- Generate a fresh 16-byte salt with `randomBytes` for every hash. Derive a 64-byte key with exactly `N = 131072`, `r = 8`, `p = 1` and `maxmem = 256 * 1024 * 1024` bytes.
-- Encode all required verification information in the existing hash field:
+- In `PasswordHashService`, expose asynchronous `hash(password)` and `verify(password, encodedHash)` operations using Node.js `scrypt`.
+- Generate a random 16-byte salt per hash. Derive a 64-byte key with `N = 131072`, `r = 8`, `p = 1` and `maxmem = 256 * 1024 * 1024` bytes.
+- Store the salt, parameters and key in the existing `passwordHash` field using this format:
 
 ```text
 scrypt$131072$8$1$<32 hex characters for the salt>$<128 hex characters for the key>
 ```
 
-- Treat the salt and parameters as non-secret metadata, but never persist the plaintext password. Do not trim or normalize the password before hashing.
-- On verification, check the exact segment count, algorithm, supported parameter values, hexadecimal characters and encoded lengths before converting to buffers or deriving a key.
-- Reject unsupported work factors instead of using arbitrary stored parameters: otherwise a corrupt record could request excessive CPU or memory.
-- Derive the candidate key with the stored salt and supported options. Confirm equal buffer lengths before using `timingSafeEqual`; return `false` only for an ordinary password mismatch.
-- Propagate malformed stored hashes as data errors and cryptographic failures as operational errors. Do not hide either behind `false`.
-- Measure login latency and peak memory under concurrent requests on the deployment hardware before release. Asynchronous derivation avoids blocking the event loop but still consumes worker-pool and memory resources.
+- Before verification, check the segment count, algorithm, exact supported parameters, hex characters and salt/key lengths. Reject malformed hashes rather than using arbitrary stored work factors.
+- Derive the candidate key and compare equal-length buffers with `timingSafeEqual`. Return `false` only for a password mismatch; malformed hashes and operational failures remain errors.
+- Never modify the password or persist its plaintext value. Do not use synchronous hashing in request handling.
 
-### 2. Configure token signing explicitly
+**Why:** Login and optional provisioning need one consistent password format without storing passwords.
 
-- Construct `TokenService` from validated configuration rather than reading environment variables on every operation.
-- Use HS256 and a protected high-entropy secret. Set a short positive lifetime in seconds, for example 600 seconds, and pass numeric seconds to the JWT library to avoid string-unit ambiguity.
-- Do not accept the signing algorithm, lifetime, issuer, audience or secret from a login request.
-- Fail startup for invalid configuration; a token-signing failure during a request is a server error, not invalid credentials.
+### 2. Implement token issuance
 
-### 3. Issue a minimal claims set
+- Construct `TokenService` from validated signing secret, lifetime, issuer and audience configuration. Reject invalid configuration at startup.
+- Use `jsonwebtoken` with HS256, a protected high-entropy secret and a short positive lifetime passed as numeric seconds.
+- Sign the persisted user's ID as a nonempty `sub`, with expiration, issuer and audience claims. Return the token without storing it.
+- Keep passwords, hashes, secrets and cart data out of claims. Do not use a token role as the authority for administrator access.
 
-- Use the user's stable ID as the nonempty string `sub`. Include `exp`, issuer and audience; let the library add an issued-at claim if desired.
-- Keep secrets, password hashes, passwords and cart data out of the payload. A signed JWT payload is readable, not encrypted.
-- Avoid using a token role as the authority for admin access. The current stored user role is checked separately in Task 8.
-- Return the signed token to the caller without saving a copy in storage.
+**Why:** A signed, expiring token lets later requests identify the logged-in user without server-side sessions.
 
-### 4. Verify both cryptography and claims
+### 3. Implement token verification
 
-- Call the library's verification operation with an explicit `algorithms: ["HS256"]` allowlist, expected issuer and expected audience.
-- Require a valid expiration claim, not merely an optional expiration check when one happens to exist. Reject expired, wrongly signed, altered and wrong-issuer/audience tokens.
-- Narrow the verified result: reject string payloads, missing/empty/non-string subjects and missing or incorrectly typed required claims.
-- Do not use a decode-only operation as authentication, and do not infer verification settings from the untrusted token header.
+- Verify with the JWT library using `algorithms: ["HS256"]`, the configured issuer and audience. Do not authenticate with decode alone.
+- Require a valid expiration and nonempty string subject, narrowing the verified payload before use.
+- Return only a typed identity such as `{ userId: subject }`, not the complete token payload.
+- Classify known invalid/expired tokens as unauthenticated. Unexpected library failures remain server errors.
 
-### 5. Return a typed identity, not a decoded payload
+**Why:** Protected routes need a verified identity; Task 8 separately checks the user's current saved role.
 
-- After successful verification, construct a small authenticated identity such as `{ userId: subject }`.
-- Do not expose the library's string-or-object payload union to controllers and do not attach the entire token to the request.
-- Treat role lookup as a separate current-data authorization decision so a demoted admin cannot retain settings access merely because a JWT is unexpired.
+## Scope and limits
 
-### 6. Preserve failure categories
-
-- Translate known invalid/expired-token errors into the application's unauthenticated result.
-- Let unexpected library errors, invalid service configuration, storage errors and hash-format errors propagate to the server-error boundary.
-- Catch only errors the operation can actually classify. Never catch every exception and manufacture an authenticated identity or silently continue as anonymous.
-- Keep passwords, encoded hashes, bearer tokens and signing secrets out of logs and public error messages.
-
-### 7. Keep authentication stateless
-
-- Do not add a token table, issued-token JSON file, refresh token or session record.
-- Document that expiry bounds access-token lifetime and that logout is a client action, not server-side revocation.
-- Reuse these services from login and optional provisioning; do not implement a second hashing format in the seed script.
+- Do not add refresh tokens, token storage, sessions or server-side logout/revocation.
+- Reuse these services in login and optional provisioning; do not add another hashing format.
+- Never log passwords, hashes, tokens or secrets. Logout removes the client's copy; copied tokens remain valid until expiration.
 
 ## Verification procedure
 
-Extend `tests/auth.test.ts` with focused service tests before wiring HTTP:
+Manually verify the services before wiring HTTP:
 
 1. Hash and verify a password, verify a wrong password fails, and hash the same password again to prove salt/hash uniqueness.
 2. Serialize and reload a user record, then verify its encoded hash still works.
-3. Reject malformed segment counts, non-hex data, incorrect salt/key lengths and unsupported work factors. Simulate a derivation failure and assert rejection rather than a mismatch.
-4. Issue and verify a token; assert the returned identity and required claims without relying on an exact token string.
-5. Test expiration with a controlled clock, signature tampering, another signing secret, wrong issuer/audience, a disallowed algorithm and missing/invalid `sub` or `exp`.
+3. Reject malformed segment counts, non-hex data, incorrect salt/key lengths and unsupported work factors. Confirm operational failures propagate rather than becoming a mismatch; record failure paths that cannot safely be exercised.
+4. Issue and verify a token; check the returned identity and required claims without relying on an exact token string.
+5. Check expiration with a short-lived token, signature tampering, another signing secret, wrong issuer/audience, a disallowed algorithm and missing/invalid `sub` or `exp`.
 
 Use the real hashing parameters for a small representative set; avoid generating many expensive hashes for unrelated HTTP cases.
+Run `npm run typecheck` and `npm run build`. Measure hashing latency and memory under expected deployment concurrency before release (Task 11).
 
 ## Acceptance checks
 

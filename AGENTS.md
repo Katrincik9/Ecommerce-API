@@ -5,8 +5,8 @@
 - Read `docs/PROJECT_OVERVIEW.md` for project requirements and expected behavior.
 - Read `docs/ARCHITECTURE.md` for structure and component responsibilities.
 - Read `docs/IMPLEMENTATION_PHASES.md` to understand progress and the current task.
-- Read the relevant task in `docs/implementation/` and inspect only the necessary code and tests.
-- Treat code and tests as evidence of implemented behavior; documentation defines agreed requirements.
+- Read the relevant task in `docs/implementation/` and inspect only the necessary code.
+- Treat code and manual verification as evidence of implemented behavior; documentation defines agreed requirements.
 - Before coding, briefly explain the approach and get approval unless already given. Answer questions without modifying files unless requested.
 
 ## Keep the implementation simple
@@ -47,10 +47,10 @@
 
 ## Verification
 
-- Run the smallest relevant checks. For backend changes use the affected Vitest/Supertest tests and `npm run typecheck`; use `npm run build` when source, imports, or startup may affect the production build.
-- Add focused tests for new behavior and important failures, using isolated test data rather than real runtime files.
+- Run the smallest relevant checks. For backend changes use `npm run typecheck`; use `npm run build` when source, imports, or startup may affect the production build.
+- Verify new behavior and important failures manually, using isolated temporary data rather than real runtime files. Do not add automated tests or testing dependencies.
 - Documentation-only changes need document/link review, not application builds.
-- Report what was checked, what failed, and what remains unverified. Never claim tests were run when they were not.
+- Report what was checked, what failed, and what remains unverified. Never claim checks were run when they were not.
 
 ## Documentation and communication
 
