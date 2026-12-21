@@ -78,7 +78,12 @@ Verified on 2026-12-21:
 - `npm run typecheck` — passed.
 - `npm run build` — passed.
 
-The manual procedure above has not been rerun as part of removing automated checks.
+Storage simplification verified on 2026-12-22:
+
+- `npm run typecheck` and `npm run build` — passed.
+- Isolated temporary-data checks — persistence through a fresh adapter, concurrent updates, failed transform and serialization preserving data, queue recovery, rename failure cleanup, and temporary-file creation failure passed.
+- Write, close and cleanup failures were not exercised in this verification.
+
 Repositories and application wiring remain outside this task.
 
 Next: [Task 4: Implement repositories](Task_4.md).
