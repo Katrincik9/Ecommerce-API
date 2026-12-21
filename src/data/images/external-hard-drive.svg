@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" viewBox="0 0 640 640" role="img" aria-labelledby="title desc">
+  <title id="title">Portable 2TB External Hard Drive</title>
+  <desc id="desc">Original illustration of a dark portable USB hard drive with a blue status light and cable.</desc>
+  <rect width="640" height="640" rx="32" fill="#edf3f8"/>
+  <ellipse cx="308" cy="542" rx="150" ry="19" fill="#d7e1eb"/>
+  <path d="M339 148V99q0-34 40-34h79q44 0 44 44v201" fill="none" stroke="#273342" stroke-width="16" stroke-linecap="round"/>
+  <rect x="484" y="294" width="36" height="62" rx="7" fill="#354354"/>
+  <rect x="491" y="351" width="22" height="29" rx="2" fill="#a7b5c5"/>
+  <path d="M175 166q0-23 23-23h209q23 0 23 23v337q0 23-23 23H198q-23 0-23-23Z" fill="#263544" stroke="#152330" stroke-width="7"/>
+  <rect x="192" y="159" width="221" height="340" rx="17" fill="#3c4c5f"/>
+  <path d="M213 191h178m-178 19h178m-178 19h178m-178 19h178m-178 19h178" stroke="#52657b" stroke-width="5"/>
+  <rect x="254" y="330" width="98" height="57" rx="9" fill="#263544"/>
+  <text x="303" y="369" text-anchor="middle" font-family="sans-serif" font-size="32" fill="#e0eaf4">2TB</text>
+  <circle cx="381" cy="468" r="7" fill="#67d5ff"/>
+</svg>

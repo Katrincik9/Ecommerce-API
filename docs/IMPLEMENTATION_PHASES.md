@@ -1,0 +1,48 @@
+# Implementation Phases
+
+## Current Progress
+
+**Completed:** Task 0 — Project structure.
+
+**Implemented, verification pending:** Task 1 — API foundation.
+
+**Next:** Task 2 — Models and persisted data.
+
+Complete the remaining Task 1 verification before marking it finished. Task 3 may also proceed once Task 1 is verified.
+
+See [Project Overview](PROJECT_OVERVIEW.md) for requirements, [Architecture](ARCHITECTURE.md) for technical design, and individual task files for implementation details.
+
+## Task Checklist
+
+| Task | Dependencies | Status |
+|---|---|---|
+| [0. Project structure](implementation/Task_0.md) | — | ✅ Done |
+| [1. API foundation](implementation/Task_1.md) | 0 | ⏳ Verification pending |
+| [2. Models and persisted data](implementation/Task_2.md) | 1 | Not started |
+| [3. Storage adapter](implementation/Task_3.md) | 1 | Not started |
+| [4. Entity repositories](implementation/Task_4.md) | 2, 3 | Not started |
+| [5. DTOs and request validation](implementation/Task_5.md) | 2 | Not started |
+| [6. Password and token services](implementation/Task_6.md) | 1, 2 | Not started |
+| [7. Login and authentication](implementation/Task_7.md) | 4, 5, 6 | Not started |
+| [8. Catalogue and admin settings](implementation/Task_8.md) | 7 | Not started |
+| [9. Personal carts](implementation/Task_9.md) | 7 | Not started |
+| [10. User provisioning script](implementation/Task_10.md) | 4, 6 | Optional |
+| [11. Integration and handoff](implementation/Task_11.md) | 8, 9; valid users | Not started |
+
+Tasks may be implemented independently when their dependencies are satisfied. Task 10 is optional if valid users are provisioned another way.
+
+## Verification
+
+A task is **Done** only when its required implementation and verification are complete. Existing code or tests alone do not prove successful verification.
+
+**Task 1 — Remaining checks:**
+
+- [ ] TypeScript typecheck
+- [ ] Production build
+- [ ] Foundation tests
+- [ ] Development and production startup
+- [ ] Invalid configuration handling
+
+Update task statuses only after checking actual repository behavior. Record unresolved problems in the relevant task document.
+
+Do not implement unrelated functionality or move to future tasks merely because their requirements are documented.

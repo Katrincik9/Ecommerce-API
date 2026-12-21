@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" viewBox="0 0 640 640" role="img" aria-labelledby="title desc">
+  <title id="title">Slim Fit Cotton Jacket</title>
+  <desc id="desc">Original illustration of an olive button-front jacket with a collar and pockets.</desc>
+  <rect width="640" height="640" rx="32" fill="#f5f4ed"/>
+  <ellipse cx="320" cy="550" rx="177" ry="18" fill="#e1e2d4"/>
+  <path d="m255 120-66 37-77 326 73 19 43-184-10 208h204l-10-208 43 184 73-19-77-326-66-37Z" fill="#77805a" stroke="#414d34" stroke-width="8" stroke-linejoin="round"/>
+  <path d="m275 118 45 45 45-45m-90 0-30 65 50 42 25-62 25 62 50-42-30-65" fill="#a5ad83" stroke="#414d34" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M320 168v355M244 354h53v70h-53Zm99 0h53v70h-53Z" fill="none" stroke="#414d34" stroke-width="5"/>
+  <g fill="#e0d5af" stroke="#414d34" stroke-width="2">
+    <circle cx="320" cy="247" r="6"/>
+    <circle cx="320" cy="305" r="6"/>
+    <circle cx="320" cy="363" r="6"/>
+    <circle cx="320" cy="421" r="6"/>
+    <circle cx="320" cy="479" r="6"/>
+  </g>
+</svg>

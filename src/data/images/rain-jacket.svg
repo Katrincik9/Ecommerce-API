@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" viewBox="0 0 640 640" role="img" aria-labelledby="title desc">
+  <title id="title">Women's Casual Rain Jacket</title>
+  <desc id="desc">Original illustration of a coral hooded rain jacket with an adjustable waist and front pockets.</desc>
+  <rect width="640" height="640" rx="32" fill="#fff3ef"/>
+  <ellipse cx="320" cy="559" rx="182" ry="17" fill="#eedbd5"/>
+  <path d="M250 174q-19-99 70-105 89 6 70 105l-70 45Z" fill="#d96756" stroke="#913f36" stroke-width="7"/>
+  <path d="M275 165q-8-64 45-69 53 5 45 69l-45 33Z" fill="#703c3b"/>
+  <path d="m250 166-62 43-73 285 69 20 57-192-17 215h192l-17-215 57 192 69-20-73-285-62-43-70 41Z" fill="#ed8875" stroke="#913f36" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M320 209v327m-76-177q76 20 152 0m-147 47 44 13-9 54-44-12m151-55-44 13 9 54 44-12" fill="none" stroke="#a94f43" stroke-width="5" stroke-linejoin="round"/>
+  <path d="m282 204-9 64m85-64 9 64" stroke="#ffe5d4" stroke-width="5" stroke-linecap="round"/>
+  <path d="m310 370-22 26m42-26 22 26" stroke="#ffe5d4" stroke-width="4" stroke-linecap="round"/>
+  <rect x="314" y="280" width="12" height="23" rx="3" fill="#ffe5d4"/>
+</svg>

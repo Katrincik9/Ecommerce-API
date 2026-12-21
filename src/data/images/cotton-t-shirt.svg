@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" viewBox="0 0 640 640" role="img" aria-labelledby="title desc">
+  <title id="title">Everyday Cotton T-Shirt</title>
+  <desc id="desc">Original illustration of a blue crew-neck T-shirt on a pale background.</desc>
+  <rect width="640" height="640" rx="32" fill="#f1f5f9"/>
+  <ellipse cx="320" cy="541" rx="165" ry="18" fill="#dbe3ec"/>
+  <path d="M248 130 188 151 92 250 161 319 204 279 204 511 436 511 436 279 479 319 548 250 452 151 392 130Z" fill="#3975ae" stroke="#234f7b" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M270 133Q320 207 370 133" fill="#f1f5f9" stroke="#234f7b" stroke-width="10"/>
+  <path d="m187 174 31 92m235-92-31 92M219 488h202" fill="none" stroke="#6597c6" stroke-width="6"/>
+  <path d="M359 256h49v55q-25 22-49 0Z" fill="#32699d" stroke="#234f7b" stroke-width="4"/>
+</svg>

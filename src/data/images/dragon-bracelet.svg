@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" viewBox="0 0 640 640" role="img" aria-labelledby="title desc">
+  <title id="title">Gold-Tone Dragon Bracelet</title>
+  <desc id="desc">Original illustration of a braided golden bracelet with a sculpted dragon-head clasp.</desc>
+  <rect width="640" height="640" rx="32" fill="#fcf7ed"/>
+  <ellipse cx="320" cy="509" rx="191" ry="23" fill="#ece0c5"/>
+  <ellipse cx="320" cy="330" rx="176" ry="149" fill="none" stroke="#825719" stroke-width="52"/>
+  <ellipse cx="320" cy="330" rx="176" ry="149" fill="none" stroke="#d7a63e" stroke-width="39"/>
+  <ellipse cx="320" cy="330" rx="176" ry="149" fill="none" stroke="#ffe49a" stroke-width="22" stroke-dasharray="9 16"/>
+  <ellipse cx="320" cy="330" rx="176" ry="149" fill="none" stroke="#ad7c26" stroke-width="9" stroke-dasharray="6 19"/>
+  <path d="m377 156 39-41 4 48 43 13-21 25 37 26-9 43-40-7-28-36-44-13-5-38Z" fill="#e2b44d" stroke="#825719" stroke-width="6" stroke-linejoin="round"/>
+  <path d="m404 187 26 15-17 17m19 21 29 9m-84-67 16 24" fill="none" stroke="#fff0b5" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="437" cy="218" r="7" fill="#295d46"/>
+</svg>
