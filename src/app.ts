@@ -1,14 +1,12 @@
 import express from 'express';
 import type { Express, Router } from 'express';
-import type { AppConfig } from './config/config.js';
 import { AppError } from './errors/AppError.js';
 import { errorHandler } from './middleware/errorHandler.js';
 
-export function createApp(config: AppConfig, routes?: Router): Express {
+export function createApp(routes?: Router): Express {
   const app = express();
-  app.set('env', config.nodeEnv);
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '16kb' }));
+  app.use(express.json());
 
   if (routes) {
     app.use(routes);
