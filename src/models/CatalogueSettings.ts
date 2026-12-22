@@ -8,7 +8,7 @@ export function isValidBatchSize(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 10 && value <= 20;
 }
 
-export function catalogueSettingsFromPersistence(value: unknown): CatalogueSettings {
+export function parseCatalogueSettings(value: unknown): CatalogueSettings {
   if (
     typeof value !== 'object' || value === null || Array.isArray(value) ||
     !('batchSize' in value)
@@ -24,6 +24,3 @@ export function catalogueSettingsFromPersistence(value: unknown): CatalogueSetti
   return { batchSize };
 }
 
-export function catalogueSettingsToPersistence(settings: CatalogueSettings): CatalogueSettings {
-  return catalogueSettingsFromPersistence(settings);
-}

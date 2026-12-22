@@ -10,7 +10,7 @@ export interface Cart {
   items: CartItem[];
 }
 
-export function cartFromPersistence(value: unknown): Cart {
+export function parseCartRecord(value: unknown): Cart {
   if (
     typeof value !== 'object' || value === null || Array.isArray(value) ||
     !('userId' in value) || !('items' in value)
@@ -54,6 +54,3 @@ export function cartFromPersistence(value: unknown): Cart {
   return { userId, items: cartItems };
 }
 
-export function cartToPersistence(cart: Cart): Cart {
-  return cartFromPersistence(cart);
-}

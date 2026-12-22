@@ -8,7 +8,7 @@ It exposes a JSON REST API and stores application data in JSON files without a d
 
 The architecture separates HTTP handling, business logic, domain models and persistence.
 
-This document describes the target architecture. Currently, the application foundation, domain models with persistence conversions and JSON storage adapter are implemented. Storage is not yet wired into repositories or application endpoints. See [Implementation Phases](IMPLEMENTATION_PHASES.md) for progress and [Project Overview](PROJECT_OVERVIEW.md) for requirements.
+This document describes the target architecture. Currently, the application foundation, domain models with persisted-data parsers, JSON storage adapter and entity repositories are implemented. Repositories receive storage through constructor injection; application endpoints are not yet wired. See [Implementation Phases](IMPLEMENTATION_PHASES.md) for progress and [Project Overview](PROJECT_OVERVIEW.md) for requirements.
 
 ## Project Structure
 

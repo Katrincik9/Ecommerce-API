@@ -2,9 +2,9 @@
 
 ## Current Progress
 
-**Completed:** Task 0 — Project structure; Task 1 — API foundation; Task 2 — Models and persisted data; Task 3 — Storage adapter.
+**Completed:** Task 0 — Project structure; Task 1 — API foundation; Task 2 — Models and persisted data; Task 3 — Storage adapter; Task 4 — Entity repositories.
 
-**Next:** Task 4 — Entity repositories.
+**Next:** Task 5 — DTOs and request validation.
 
 See [Project Overview](PROJECT_OVERVIEW.md) for requirements, [Architecture](ARCHITECTURE.md) for technical design, and individual task files for implementation details.
 
@@ -16,7 +16,7 @@ See [Project Overview](PROJECT_OVERVIEW.md) for requirements, [Architecture](ARC
 | [1. API foundation](implementation/Task_1.md) | 0 | ✅ Done |
 | [2. Models and persisted data](implementation/Task_2.md) | 1 | ✅ Done |
 | [3. Storage adapter](implementation/Task_3.md) | 1 | ✅ Done |
-| [4. Entity repositories](implementation/Task_4.md) | 2, 3 | Not started |
+| [4. Entity repositories](implementation/Task_4.md) | 2, 3 | ✅ Done |
 | [5. DTOs and request validation](implementation/Task_5.md) | 2 | Not started |
 | [6. Password and token services](implementation/Task_6.md) | 1, 2 | Not started |
 | [7. Login and authentication](implementation/Task_7.md) | 4, 5, 6 | Not started |
@@ -46,6 +46,14 @@ Detailed evidence is recorded in [Task 1](implementation/Task_1.md#verification-
 - [x] Production build
 
 Detailed evidence is recorded in [Task 3](implementation/Task_3.md#verification-results).
+
+**Task 4 — Verified on 2026-12-22:**
+
+- [x] TypeScript typecheck
+- [x] Production build
+- [x] Isolated manual repository checks, including validation, concurrent cart updates and persistence after adapter recreation
+
+Detailed evidence is recorded in [Task 4](implementation/Task_4.md#verification-results).
 
 Update task statuses only after checking actual repository behavior. Record unresolved problems in the relevant task document.
 

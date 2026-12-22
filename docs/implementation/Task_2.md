@@ -50,13 +50,15 @@ Define domain types and the functions that check and convert persisted data.
 - Use this same rule in persistence conversion, DTO validation and the settings service so neither file edits nor non-HTTP callers bypass it.
 - Keep this model independent of Express and filesystem APIs.
 
-### 5. Write explicit persistence conversions
+### 5. Write explicit model parsers
 
-- Beside each model, export functions such as `productFromPersistence(value: unknown)` and `productToPersistence(product: Product)`.
+- Beside the models, export `parseProductRecord(value: unknown)`, `parseUserRecord(value: unknown)`, `parseCartRecord(value: unknown)` and `parseCatalogueSettings(value: unknown)`.
+- Each parser validates fields and returns a model containing only recognized fields; `parseUserRecord` also normalizes email.
+- Use the same parsers when reading stored records and preparing cart/settings writes. Models and persisted records have the same shape, so separate outgoing conversion wrappers are not needed.
 - Narrow input in order: non-null object, not an array where an object is expected, required keys, primitive field types, then field-specific constraints. Do not turn `unknown` into a model with a type assertion.
 - Build a fresh result containing only the recognized persisted fields. Explicit construction prevents accidental persistence of runtime-only values or credentials added by callers.
-- Throw a clear persisted-data error when conversion fails. Repositories/storage provide resource context; HTTP mapping later returns a generic server error rather than exposing the record.
-- Keep these conversions free of DTO imports. They handle durable data, not request parsing or public response formatting.
+- Throw a clear persisted-data error when parsing fails. Repositories/storage provide resource context; HTTP mapping later returns a generic server error rather than exposing the record.
+- Keep these parsers free of DTO imports. They handle durable data, not request parsing or public response formatting.
 
 ### 6. Set collection-level invariants
 
@@ -88,11 +90,11 @@ Define domain types and the functions that check and convert persisted data.
 
 ## Implementation and verification
 
-- Implemented all four models and their explicit conversions. Outgoing conversions revalidate values and copy only recognized fields, including nested product ratings and cart items.
+- Implemented all four models with `parseProductRecord`, `parseUserRecord`, `parseCartRecord` and `parseCatalogueSettings`. Parsers validate values and copy only recognized fields, including nested product ratings and cart items. Separate outgoing conversion wrappers were removed; cart/settings writes reuse the parsers, preserving validation and field filtering.
 - Invalid records throw the existing `AppError` with code `PERSISTENCE_ERROR`, without including raw record data.
 - Strict typecheck and production build passed.
 - User provisioning and strict hash encoding checks remain deferred to Tasks 10 and 6. No local user file was created, modified or certified as valid.
-- Collection uniqueness and product-existence checks remain repository/service work in Tasks 4 and 9.
+- Collection uniqueness is implemented in the Task 4 repositories. Product-existence checks remain service work in Task 9.
 - See the [README data setup](../../README.md#private-data-and-later-tasks) to reconstruct ignored development JSON files.
 
 Next: [Task 3: Implement storage](Task_3.md).

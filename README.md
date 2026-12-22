@@ -45,8 +45,8 @@ use the configured secret string consistently for HS256 signing/verification.
 Production `DATA_DIR` must live outside disposable source/build output (for
 example, a persistent volume). It is never inferred from `dist`. Configuration
 validates the path, not filesystem contents or permissions. Storage checks files
-when accessed; repository-level data validation and application wiring remain
-for Task 4.
+when accessed; repositories validate their complete documents. Application
+wiring remains deferred to the endpoint tasks.
 
 ## Commands
 
@@ -109,6 +109,28 @@ not supported. Missing, malformed or inaccessible files fail explicitly; storage
 does not create initial data or repair it. The adapter is not yet wired into
 application endpoints.
 
+## Entity repositories
+
+The four repositories accept an injected `StorageAdapter`; share one adapter
+instance across them. They validate complete documents through model parsers
+and reject duplicate product/user IDs, normalized user emails and cart owners.
+Absent entities return `undefined`; invalid documents and storage failures reject.
+
+- `ProductRepository`: `findProductById(id)` and `getPaginatedProducts(offset, limit)`. Batches are
+  sorted by numeric ID; offset must be a non-negative safe integer and limit a
+  positive safe integer.
+- `UserRepository`: `findUserById(id)` and `findUserByEmail(email)`, using trimmed,
+  lowercase email matching.
+- `CartRepository`: `findCartByUserId(userId)`, `saveCart(userId, items)` and
+  `removeCart(userId)`. Saving replaces the full cart with a validated copy of the items; removal deletes the owner's
+  stored cart. Mutations resolve without a return value only after persistence.
+- `CatalogueSettingsRepository`: `getSettings()` and `setBatchSize(batchSize)`.
+  Updates validate the latest saved settings and return committed settings.
+
+Cart and settings mutations use queued storage updates. They do not check
+authentication, product existence or other service-level rules. Repositories
+are not yet wired into application endpoints.
+
 ## Private data and later tasks
 
 Never serve `src/data` as static content. Filesystem access belongs in
@@ -120,7 +142,7 @@ schema-validation framework or external password-hashing package is needed.
 Mutable JSON files are ignored, so a checkout alone is not a provisioned dataset:
 
 - Task 2 implements product/user/cart models and catalogue settings, with explicit
-  validation and fresh-copy persistence conversions. Invalid records raise
+  validation and fresh-copy model parsers reused for reads and writes. Invalid records raise
   `PERSISTENCE_ERROR`; they are not silently repaired.
 - Prepare `products.json`, `carts.json` (initially `[]`) and
   `catalogue-settings.json` (for example `{ "batchSize": 10 }`) under `DATA_DIR`
@@ -130,7 +152,7 @@ Mutable JSON files are ignored, so a checkout alone is not a provisioned dataset
   means 24.99). User IDs are nonempty strings; carts are identified only by
   `userId`, with no separate cart ID.
 - The exported `normalizeEmail` function trims and lowercases email addresses.
-  User conversions store that normalized value; future login, provisioning and
+  `parseUserRecord` returns that normalized value; future login, provisioning and
   repository uniqueness checks must use the same rule. Password hashes are
   preserved byte-for-byte and user models must never be returned publicly.
 - Task 6 supplies the password-hashing service. Task 10 provisions valid users;
@@ -138,6 +160,8 @@ Mutable JSON files are ignored, so a checkout alone is not a provisioned dataset
   provisioning. Existing local sample files are not validated by this task.
 - Task 3 implements storage, which reports missing, corrupt or inaccessible
   files rather than generating empty files or replacing bad data.
+- Task 4 implements typed repositories with complete-document validation,
+  collection uniqueness and owner-scoped cart/settings persistence.
 
 For custom local data paths, keep them outside the repository or add a matching
 ignore rule. Keep local account inputs and all mutable runtime JSON untracked.

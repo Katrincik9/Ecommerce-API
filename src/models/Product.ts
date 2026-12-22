@@ -13,11 +13,7 @@ export interface Product {
   };
 }
 
-export function compareProductIds(left: Product, right: Product): number {
-  return left.id - right.id;
-}
-
-export function productFromPersistence(value: unknown): Product {
+export function parseProductRecord(value: unknown): Product {
   if (
     typeof value !== 'object' || value === null || Array.isArray(value) ||
     !('id' in value) || !('title' in value) || !('price' in value) ||
@@ -62,6 +58,3 @@ export function productFromPersistence(value: unknown): Product {
   };
 }
 
-export function productToPersistence(product: Product): Product {
-  return productFromPersistence(product);
-}

@@ -11,7 +11,7 @@ export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
-export function userFromPersistence(value: unknown): User {
+export function parseUserRecord(value: unknown): User {
   if (
     typeof value !== 'object' || value === null || Array.isArray(value) ||
     !('id' in value) || !('email' in value) ||
@@ -39,6 +39,3 @@ export function userFromPersistence(value: unknown): User {
   };
 }
 
-export function userToPersistence(user: User): User {
-  return userFromPersistence(user);
-}
