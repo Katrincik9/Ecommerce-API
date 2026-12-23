@@ -1,78 +1,96 @@
-# Task 7: Implement login and authentication middleware
+# Task 7: Create and wire all API routes
 
 ## Goal
 
-Let pre-registered users log in and let protected routes identify callers from Bearer tokens.
+Create the project's complete API router, connect the existing controllers and middleware, and mount it in the application. Complete wiring and HTTP verification after the feature components in Tasks 8-10 are available.
 
 ## Dependencies
 
-[Task 4](Task_4.md), [Task 5](Task_5.md) and [Task 6](Task_6.md).
+[Task 8](Task_8.md), [Task 9](Task_9.md) and [Task 10](Task_10.md).
 
 ## Files
 
-- `src/services/AuthService.ts`
-- `src/controllers/AuthController.ts`
-- `src/middleware/authenticate.ts`
 - `src/routes/routes.ts`
 - `src/app.ts`, `src/server.ts`
+- `README.md`
 
 ## Implementation steps
 
-### 1. Implement login in `AuthService`
+### 1. Create the complete router
 
-- Inject `UserRepository`, `PasswordHashService` and `TokenService`.
-- Find the user under the existing email policy, verify the stored password hash and issue a token for the persisted user ID only after success.
-- Return the same 401 code and message for an unknown email and a wrong password, for example `INVALID_CREDENTIALS` / `Invalid email or password`.
-- Let repository failures, malformed hashes and token-signing failures remain server errors, not invalid credentials.
+- Use an Express router in `src/routes/routes.ts`. Initially retain only the method/path declarations with temporary pass-through callbacks, as requested. Once Tasks 8–10 are available, receive and connect the required controllers and middleware through dependency injection.
+- Register every method/path below exactly once. Keep public routes accessible without a token.
 
-**Why:** One use case connects user lookup, password verification and token issuance without revealing whether an email exists in error responses.
+| Method | Path | Handler responsibility | Middleware before controller |
+|---|---|---|---|
+| POST | `/auth/login` | `AuthController`: log in | None |
+| GET | `/products` | `ProductController`: list a product batch | None |
+| GET | `/cart` | `CartController`: read the caller's cart | `authenticate` |
+| PUT | `/cart` | `CartController`: replace the caller's cart | `authenticate` |
+| DELETE | `/cart` | `CartController`: clear the caller's cart | `authenticate` |
+| GET | `/admin/catalogue-settings` | `CatalogueSettingsController`: read settings | `authenticate`, then `requireAdmin` |
+| PATCH | `/admin/catalogue-settings` | `CatalogueSettingsController`: update settings | `authenticate`, then `requireAdmin` |
 
-### 2. Expose the public login endpoint
+- Keep DTO validation and HTTP responses in controllers, business rules in services, and persistence in repositories/storage. Do not duplicate those responsibilities in the router.
+- Ensure controller handlers retain their required instance context and asynchronous failures reach the centralized error handler.
 
-- In `AuthController`, validate the body with the auth DTO, call the service and return the response DTO with 200.
-- Register public `POST /auth/login` in `routes.ts`, after JSON parsing.
-- Let centralized error handling return 400 for malformed input, 401 for invalid credentials and 500 for internal failures.
+**Why:** One task owns every endpoint declaration and its middleware order.
 
-**Why:** The controller translates HTTP input/output while the service owns the login operation.
+### 2. Assemble dependencies and mount the router
 
-### 3. Add Bearer authentication middleware
+- Validate configuration before constructing production dependencies or listening.
+- Assemble repositories with one shared `FilesystemStorage`. Construct services, controllers and middleware once, not per request.
+- Use the same configured `TokenService` instance for login and Bearer verification.
+- Pass the completed router to the existing `createApp(routes)` entry point. Keep app construction import-safe; only `server.ts` starts a listener.
+- Preserve middleware order: JSON parsing, router, unmatched-route handling, centralized error handling.
+- Do not expose private data files or add static-file serving.
 
-- Require one nonempty Bearer token in `Authorization`. Reject missing, malformed, duplicate or combined credentials; do not read tokens from bodies or queries.
-- Match the scheme case-insensitively without changing token bytes. Verify through `TokenService` and call `next()` only after success.
-- Add an optional typed identity property to Express requests through declaration merging. Attach only the verified user ID and narrow it in protected handlers.
-- Return 401 with a Bearer challenge for known invalid/expired credentials. Unexpected verification failures go to centralized server-error handling.
+**Why:** The declared routes must be reachable through the real application with consistent dependencies and access rules.
 
-**Why:** Protected features can use a trusted caller identity instead of accepting user IDs from clients.
+### 3. Verify HTTP wiring and update documentation
 
-### 4. Wire dependencies and document logout
+- Run the deferred HTTP checks from Tasks 8, 9 and 10 using isolated temporary data, including their specified response shapes, validation boundaries and persistence failures.
+- Exercise all seven method/path pairs through the assembled application. Verify public access, 401 for missing/invalid authentication, 403 for a regular user on both admin routes, and successful authorized requests.
+- Confirm authentication runs before cart controllers and that authentication and current-role authorization run before settings controllers.
+- Check malformed JSON, unknown paths and rejected asynchronous handlers use the shared error envelope without exposing internal details.
+- Update the README to distinguish the now-available endpoints from previously planned behavior and list their methods, paths and access requirements.
+- Run `npm run typecheck` and `npm run build`. Stop temporary listeners and remove only verification-owned data.
 
-- Compose one shared storage adapter, repositories, technical services, `AuthService`, controller and middleware; inject instances rather than creating them per request.
-- Use the same configured token service for issuing and verifying tokens. Keep app creation import-safe and listening in `server.ts`.
-- Update the README: client logout removes the token and private UI state; copied tokens remain valid until expiry, after which users log in again.
-
-**Why:** Issuance and verification use the same configuration, with clear startup and token-lifetime behavior.
+**Why:** Component checks do not prove that the correct handlers and access controls are connected to real HTTP requests.
 
 ## Scope and limits
 
-- Do not add registration, refresh tokens, server-side sessions, logout endpoints or production debug routes.
-- Keep administrator-role checks for Task 8 and cart behavior for Task 9.
-- Identical credential error responses do not promise identical response timing.
-
-## Verification procedure
-
-- Send manual HTTP requests for successful login, unknown user, wrong password and malformed body. Check both error codes and public response fields.
-- Use temporary user data with hashes generated by the real password service; reuse this isolated dataset rather than rehashing unnecessarily for every check.
-- Check missing, malformed, altered and expired bearer credentials on a protected route once feature routes exist; do not add a production debug endpoint.
-- Verify a valid bearer token reaches the protected handler with the expected user ID and that neither response bodies nor logs expose hashes or credentials.
-- Include duplicate/combined credentials and scheme casing in manual middleware checks.
-- Run `npm run typecheck` and `npm run build`.
+- This task owns route creation and application composition; Tasks 8-10 own feature behavior.
+- Do not add registration, logout, refresh-token, user-management, product-mutation or other extra endpoints.
+- Do not add dependencies, automated tests, new architectural layers or production debug routes.
+- Leave the complete cross-feature workflow, restart verification and final handoff to Task 11.
 
 ## Acceptance checks
 
-- [ ] Valid credentials return a signed access token without a password hash.
-- [ ] Invalid credentials return 401; malformed login input returns 400.
-- [ ] Missing or invalid bearer credentials return 401 on protected routes.
-- [ ] No registration, refresh-token or session endpoints/files exist.
-- [ ] Documentation states that copied JWTs remain valid until expiration after client logout.
+- [ ] All seven method/path pairs are registered and reachable through the application.
+- [ ] Public routes do not require authentication.
+- [ ] Every cart route authenticates before invoking its controller.
+- [ ] Both settings routes authenticate and check the current saved administrator role before invoking their controllers.
+- [ ] The HTTP checks deferred from Tasks 8-10 pass with isolated data.
+- [ ] Unknown paths and handler failures reach the existing centralized error boundary.
+- [ ] Importing the application opens no listener; production startup mounts the complete router.
+- [ ] Typecheck and production build pass; the README reflects the available routes.
 
-Next: [Task 8: Implement catalogue and administrator settings](Task_8.md).
+## Step 1 implementation
+
+- `src/routes/routes.ts` exports `createRoutes()` with all seven method/path pairs and temporary inline callbacks that only call `next()`.
+- At the developer's request, controller/middleware dependencies, handler contracts and binding calls have been removed. The table above describes the eventual wiring, not currently implemented access control.
+- When mounted through `createApp(routes)`, the skeleton falls through to the existing shared 404 response. No feature behavior or successful placeholder responses are provided.
+- Connecting controllers and access middleware, production dependency assembly, router mounting and real feature HTTP verification remain pending Tasks 8–10 and the remaining Task 7 work.
+
+Earlier injected-handler HTTP checks apply to the superseded version, not this skeleton. Full-task acceptance checks remain pending.
+
+### Skeleton verification — 2026-12-23
+
+- `npm run typecheck` and `npm run build` passed.
+- Manual inspection of the compiled router's registrations confirmed exactly the original seven method/path pairs.
+- Eight manual HTTP checks confirmed all seven routes and an unknown path return the shared 404 envelope when mounted through `createApp(createRoutes())`.
+- The first HTTP attempt used lowercase `patch`, which Node's HTTP parser rejected with 400. Repeating the checks with uppercase HTTP methods passed; no application change was needed.
+- Both temporary listeners were closed. No runtime data or verification files were created or modified.
+
+Next: [Task 11: Integrate, verify and document](Task_11.md).
