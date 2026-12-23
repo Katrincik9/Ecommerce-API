@@ -1,4 +1,4 @@
-import { AppError } from '../errors/AppError.js';
+import { StorageError } from '../errors/StorageError.js';
 
 export interface Product {
   readonly id: number;
@@ -20,7 +20,7 @@ export function parseProductRecord(value: unknown): Product {
     !('description' in value) || !('category' in value) ||
     !('image' in value) || !('rating' in value)
   ) {
-    throw new AppError('PERSISTENCE_ERROR', 'Invalid persisted product fields.');
+    throw new StorageError('Invalid product fields.');
   }
 
   const { id, title, price, description, category, image, rating } = value;
@@ -35,7 +35,7 @@ export function parseProductRecord(value: unknown): Product {
     typeof rating !== 'object' || rating === null || Array.isArray(rating) ||
     !('rate' in rating) || !('count' in rating)
   ) {
-    throw new AppError('PERSISTENCE_ERROR', 'Invalid persisted product fields.');
+    throw new StorageError('Invalid product fields.');
   }
 
   const { rate, count } = rating;
@@ -44,7 +44,7 @@ export function parseProductRecord(value: unknown): Product {
     typeof rate !== 'number' || !Number.isFinite(rate) || rate < 0 ||
     typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0
   ) {
-    throw new AppError('PERSISTENCE_ERROR', 'Invalid persisted product fields.');
+    throw new StorageError('Invalid product fields.');
   }
 
   return {

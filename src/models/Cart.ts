@@ -1,4 +1,4 @@
-import { AppError } from '../errors/AppError.js';
+import { StorageError } from '../errors/StorageError.js';
 
 export interface CartItem {
   productId: number;
@@ -15,7 +15,7 @@ export function parseCartRecord(value: unknown): Cart {
     typeof value !== 'object' || value === null || Array.isArray(value) ||
     !('userId' in value) || !('items' in value)
   ) {
-    throw new AppError('PERSISTENCE_ERROR', 'Invalid persisted cart fields.');
+    throw new StorageError('Invalid cart fields.');
   }
 
   const { userId, items } = value;
@@ -24,7 +24,7 @@ export function parseCartRecord(value: unknown): Cart {
     typeof userId !== 'string' || userId.trim() === '' ||
     !Array.isArray(items)
   ) {
-    throw new AppError('PERSISTENCE_ERROR', 'Invalid persisted cart fields.');
+    throw new StorageError('Invalid cart fields.');
   }
 
   const productIds = new Set<number>();
@@ -33,7 +33,7 @@ export function parseCartRecord(value: unknown): Cart {
       typeof item !== 'object' || item === null || Array.isArray(item) ||
       !('productId' in item) || !('quantity' in item)
     ) {
-      throw new AppError('PERSISTENCE_ERROR', 'Invalid persisted cart item fields.');
+      throw new StorageError('Invalid cart item fields.');
     }
 
     const { productId, quantity } = item;
@@ -42,10 +42,10 @@ export function parseCartRecord(value: unknown): Cart {
       typeof productId !== 'number' || !Number.isSafeInteger(productId) || productId < 1 ||
       typeof quantity !== 'number' || !Number.isSafeInteger(quantity) || quantity < 1
     ) {
-      throw new AppError('PERSISTENCE_ERROR', 'Invalid persisted cart item fields.');
+      throw new StorageError('Invalid cart item fields.');
     }
     if (productIds.has(productId)) {
-      throw new AppError('PERSISTENCE_ERROR', 'Duplicate product ID in persisted cart.');
+      throw new StorageError('Duplicate product ID in cart.');
     }
     productIds.add(productId);
     return { productId, quantity };

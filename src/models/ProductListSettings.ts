@@ -1,6 +1,6 @@
-import { AppError } from '../errors/AppError.js';
+import { StorageError } from '../errors/StorageError.js';
 
-export interface CatalogueSettings {
+export interface ProductListSettings {
   batchSize: number;
 }
 
@@ -8,18 +8,18 @@ export function isValidBatchSize(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 10 && value <= 20;
 }
 
-export function parseCatalogueSettings(value: unknown): CatalogueSettings {
+export function parseProductListSettings(value: unknown): ProductListSettings {
   if (
     typeof value !== 'object' || value === null || Array.isArray(value) ||
     !('batchSize' in value)
   ) {
-    throw new AppError('PERSISTENCE_ERROR', 'Invalid persisted catalogue batch size.');
+    throw new StorageError('Invalid catalogue batch size.');
   }
 
   const { batchSize } = value;
 
   if (!isValidBatchSize(batchSize)) {
-    throw new AppError('PERSISTENCE_ERROR', 'Invalid persisted catalogue batch size.');
+    throw new StorageError('Invalid catalogue batch size.');
   }
   return { batchSize };
 }
