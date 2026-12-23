@@ -17,35 +17,52 @@ Provide password hashing/verification and JWT signing/verification for login and
 
 ### 1. Implement password hashing and verification
 
-- In `PasswordHashService`, expose asynchronous `hash(password)` and `verify(password, encodedHash)` operations using Node.js `scrypt`.
-- Generate a random 16-byte salt per hash. Derive a 64-byte key with `N = 131072`, `r = 8`, `p = 1` and `maxmem = 256 * 1024 * 1024` bytes.
-- Store the salt, parameters and key in the existing `passwordHash` field using this format:
+- In `PasswordHashService`, expose asynchronous `hash(password)` and `verify(password, encodedHash)` methods.
+- Use Node.js built-in `crypto.createHash("sha256")` to hash passwords.
+- Convert the resulting hash to a hexadecimal string using `.digest("hex")`.
+- Store the resulting hash directly in the existing `passwordHash` field.
+- Do not generate or store salts, and do not introduce additional hashing configuration.
+
+The stored password hash has the following format:
 
 ```text
-scrypt$131072$8$1$<32 hex characters for the salt>$<128 hex characters for the key>
+<64 hexadecimal characters>
 ```
 
-- Before verification, check the segment count, algorithm, exact supported parameters, hex characters and salt/key lengths. Reject malformed hashes rather than using arbitrary stored work factors.
-- Derive the candidate key and compare equal-length buffers with `timingSafeEqual`. Return `false` only for a password mismatch; malformed hashes and operational failures remain errors.
-- Never modify the password or persist its plaintext value. Do not use synchronous hashing in request handling.
+**Hashing:**
+- Accept the original password as a string.
+- Generate its SHA-256 hash.
+- Return the hexadecimal representation.
 
-**Why:** Login and optional provisioning need one consistent password format without storing passwords.
+**Verification:**
+- Hash the provided password using the same SHA-256 algorithm.
+- Compare the generated hash with the stored hash.
+- Return `true` if they match and `false` otherwise.
+- Throw a plain `Error` if the stored hash has an invalid format.
+
+**Additional requirements:**
+- Never modify the original password or store its plaintext value.
+- Keep the implementation simple, without custom error types, additional configuration, or dependencies.
+- Keep the methods asynchronous for compatibility with the existing service interface.
+
+**Why:** Provide a simple, consistent password hashing mechanism for the educational project without storing plaintext passwords.
 
 ### 2. Implement token issuance
 
-- Construct `TokenService` from validated signing secret, lifetime, issuer and audience configuration. Reject invalid configuration at startup.
+- Construct `TokenService` with the JWT settings from `AppConfig` and read them directly. Validate configuration once at startup through `loadConfig`, not again inside the service.
 - Use `jsonwebtoken` with HS256, a protected high-entropy secret and a short positive lifetime passed as numeric seconds.
-- Sign the persisted user's ID as a nonempty `sub`, with expiration, issuer and audience claims. Return the token without storing it.
+- Sign the persisted user's ID as a nonempty `sub`, with an expiration claim. Return the token without storing it.
+- Omit issuer and audience claims and configuration. Dedicate the signing secret exclusively to this API's access tokens; do not share it with other services or token types.
 - Keep passwords, hashes, secrets and cart data out of claims. Do not use a token role as the authority for administrator access.
 
 **Why:** A signed, expiring token lets later requests identify the logged-in user without server-side sessions.
 
 ### 3. Implement token verification
 
-- Verify with the JWT library using `algorithms: ["HS256"]`, the configured issuer and audience. Do not authenticate with decode alone.
+- Verify the signature with the JWT library using the configured signing secret and `algorithms: ["HS256"]`. Do not authenticate with decode alone.
 - Require a valid expiration and nonempty string subject, narrowing the verified payload before use.
 - Return only a typed identity such as `{ userId: subject }`, not the complete token payload.
-- Classify known invalid/expired tokens as unauthenticated. Unexpected library failures remain server errors.
+- Return `undefined` for known invalid/expired tokens (including invalid required claims); later authentication middleware maps this to 401. Unexpected library failures remain server errors.
 
 **Why:** Protected routes need a verified identity; Task 8 separately checks the user's current saved role.
 
@@ -59,24 +76,75 @@ scrypt$131072$8$1$<32 hex characters for the salt>$<128 hex characters for the k
 
 Manually verify the services before wiring HTTP:
 
-1. Hash and verify a password, verify a wrong password fails, and hash the same password again to prove salt/hash uniqueness.
+1. Hash and verify a password, verify a wrong password fails, and confirm hashing the same password again produces the same 64-character hexadecimal hash.
 2. Serialize and reload a user record, then verify its encoded hash still works.
-3. Reject malformed segment counts, non-hex data, incorrect salt/key lengths and unsupported work factors. Confirm operational failures propagate rather than becoming a mismatch; record failure paths that cannot safely be exercised.
+3. Reject empty hashes, non-hex data, incorrect lengths, whitespace and colon-separated encodings. Confirm operational failures propagate rather than becoming a mismatch; record failure paths that cannot safely be exercised.
 4. Issue and verify a token; check the returned identity and required claims without relying on an exact token string.
-5. Check expiration with a short-lived token, signature tampering, another signing secret, wrong issuer/audience, a disallowed algorithm and missing/invalid `sub` or `exp`.
+5. Check expiration with a short-lived token, signature tampering, another signing secret, a disallowed algorithm and missing/invalid `sub` or `exp`. Confirm issued tokens omit `iss` and `aud`.
 
-Use the real hashing parameters for a small representative set; avoid generating many expensive hashes for unrelated HTTP cases.
-Run `npm run typecheck` and `npm run build`. Measure hashing latency and memory under expected deployment concurrency before release (Task 11).
+Run `npm run typecheck` and `npm run build`.
 
 ## Acceptance checks
 
-- [ ] Correct passwords verify and incorrect passwords fail.
-- [ ] Hashing the same password twice produces different salts and encoded hashes, and both hashes verify.
-- [ ] Encoded hashes still verify after a persistence round trip.
-- [ ] Malformed hashes and unsupported parameters are rejected explicitly; hashing failures are not reported as password mismatches.
-- [ ] Valid issued tokens verify.
-- [ ] Expired, altered, incorrectly signed and wrong-issuer/audience tokens are rejected.
-- [ ] Unexpected algorithms and invalid subject claims are rejected.
-- [ ] Passwords and tokens are not logged.
+- [x] Correct passwords verify and incorrect passwords fail.
+- [x] Hashing the same password twice produces the same hash.
+- [x] Encoded hashes still verify after a persistence round trip.
+- [x] Hashes use a single 64-character hexadecimal string without salts.
+- [x] Malformed hashes are rejected explicitly.
+- [ ] Operational crypto failure propagation has been manually verified for the SHA-256 implementation.
+- [x] Valid issued tokens verify.
+- [x] Expired, altered and incorrectly signed tokens are rejected.
+- [x] Issued tokens omit `iss` and `aud`; their signature, algorithm, expiration and subject are still verified.
+- [x] Unexpected algorithms and invalid subject claims are rejected.
+- [x] Passwords and tokens are not logged.
+
+## Step 1 implementation and verification
+
+Implemented and verified on 2026-12-23, superseding the previous scrypt implementation:
+
+- Added asynchronous `hash` and `verify` using Node.js `createHash('sha256')`
+  and hexadecimal output, without salts, dependencies or configuration.
+- Verification accepts uppercase or lowercase hexadecimal. Invalid lengths,
+  non-hex characters, whitespace and colon-separated encodings throw a plain
+  `Error`. Crypto errors are not caught.
+- `npm run typecheck` and `npm run build` passed.
+- In-memory manual checks against the compiled service confirmed a known SHA-256
+  result, deterministic hashes, correct/wrong passwords, uppercase hexadecimal,
+  unchanged whitespace/Unicode passwords, empty passwords and a JSON round trip.
+- Seven malformed encodings were rejected. Operational crypto failures and
+  filesystem persistence were not exercised for this implementation.
+- No runtime data was read or modified, and no automated test files were added.
+
+## Steps 2 and 3 implementation and verification
+
+Implemented and verified on 2026-12-23:
+
+- Added `TokenService`, constructed from `jwtSecret` and `jwtAccessTtlSeconds`.
+  Configuration validation belongs to `loadConfig`; the service keeps the passed
+  configuration without copying its fields or repeating their validation.
+  `sign(userId)` rejects blank subjects and issues HS256 tokens with only
+  `sub`, `iat` and `exp`, using numeric seconds for the configured lifetime.
+- `verify(token)` restricts the algorithm to HS256 and requires a finite numeric
+  expiration and nonblank string subject. It returns only `{ userId }`, or
+  `undefined` for known invalid credentials. `JsonWebTokenError` includes
+  expired and not-yet-active token errors; unexpected failures propagate.
+- Used the existing `jsonwebtoken` package without new dependencies, custom
+  error types, issuer/audience configuration, logging or token persistence.
+- `npm run typecheck` and `npm run build` passed.
+- Isolated manual checks of compiled code verified the exact payload claim
+  names, lifetime, returned identity and subject preservation.
+- Verified actual short-lived token expiration, not-yet-active tokens,
+  malformed tokens, changed payloads/signatures, another signing secret,
+  disallowed algorithms and missing/invalid subjects or expirations.
+- Checked invalid configuration and blank signing subjects. Process-local
+  simulations confirmed known token errors return `undefined`, while unexpected
+  verification and signing failures propagate unchanged.
+- Temporary secrets and tokens remained in memory; no runtime data was used or
+  modified. No automated test files were added.
+
+The SHA-256 verifier rejects colon-separated encodings, including hashes from
+the previous scrypt format. Existing scrypt hashes are not compatible.
+HTTP integration belongs to [Task 9a](Task_9a.md), after the login components in Task 7. Unsalted SHA-256 is an educational-project
+choice, not suitable for production password storage.
 
 Next: [Task 7: Implement login and authentication](Task_7.md).

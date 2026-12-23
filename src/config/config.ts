@@ -5,17 +5,7 @@ export interface AppConfig {
   readonly port: number;
   readonly dataDir: string;
   readonly jwtSecret: string;
-  readonly jwtIssuer: string;
-  readonly jwtAudience: string;
   readonly jwtAccessTtlSeconds: number;
-}
-
-function requiredText(value: string | undefined, variable: string): string {
-  const text = value?.trim();
-  if (!text) {
-    throw new Error(`${variable} must be nonblank.`);
-  }
-  return text;
 }
 
 function parsePositiveInteger(
@@ -56,8 +46,6 @@ export function loadConfig(
     port: parsePositiveInteger(env.PORT ?? '3000', 'PORT', 65535),
     dataDir: resolve(baseDirectory, dataDir),
     jwtSecret,
-    jwtIssuer: requiredText(env.JWT_ISSUER, 'JWT_ISSUER'),
-    jwtAudience: requiredText(env.JWT_AUDIENCE, 'JWT_AUDIENCE'),
     jwtAccessTtlSeconds: parsePositiveInteger(
       env.JWT_ACCESS_TTL_SECONDS ?? '900',
       'JWT_ACCESS_TTL_SECONDS',
