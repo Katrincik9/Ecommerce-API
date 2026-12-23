@@ -1,5 +1,6 @@
 import type { ErrorRequestHandler } from 'express';
-import { AppError } from '../errors/AppError.js';
+import { ApiError } from '../errors/ApiError.js';
+import { StorageError } from '../errors/StorageError.js';
 
 function isParserError(error: unknown, type: string, status: number): boolean {
   return (
@@ -17,22 +18,25 @@ export const errorHandler: ErrorRequestHandler = (error: unknown, request, respo
     return;
   }
 
-  let appError = error instanceof AppError ? error : undefined;
+  let apiError = error instanceof ApiError ? error : undefined;
   if (isParserError(error, 'entity.parse.failed', 400)) {
-    appError = new AppError('VALIDATION_ERROR', 'Malformed JSON request body');
+    apiError = new ApiError('VALIDATION_ERROR', 'Malformed JSON request body');
   } else if (isParserError(error, 'entity.too.large', 413)) {
-    appError = new AppError('PAYLOAD_TOO_LARGE', 'JSON request body exceeds 16 KiB');
+    apiError = new ApiError('PAYLOAD_TOO_LARGE', 'JSON request body exceeds 16 KiB');
   }
 
-  if (!appError || appError.status >= 500) {
+  if (!apiError) {
     console.error('Unexpected request failure', {
       method: request.method,
-      code: appError?.code ?? 'INTERNAL_ERROR',
+      code: error instanceof StorageError ? error.code : 'INTERNAL_ERROR',
     });
-    appError = new AppError('INTERNAL_ERROR', 'Internal server error');
+    response.status(500).json({
+      error: { code: 'INTERNAL_ERROR', message: 'Internal server error' },
+    });
+    return;
   }
 
-  response.status(appError.status).json({
-    error: { code: appError.code, message: appError.message },
+  response.status(apiError.status).json({
+    error: { code: apiError.code, message: apiError.message },
   });
 };

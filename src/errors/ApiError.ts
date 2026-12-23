@@ -4,18 +4,16 @@ const statusByCode = {
   FORBIDDEN: 403,
   NOT_FOUND: 404,
   PAYLOAD_TOO_LARGE: 413,
-  PERSISTENCE_ERROR: 500,
-  INTERNAL_ERROR: 500,
 } as const;
 
-export type AppErrorCode = keyof typeof statusByCode;
+export type ApiErrorCode = keyof typeof statusByCode;
 
-export class AppError extends Error {
+export class ApiError extends Error {
   readonly status: number;
 
-  constructor(readonly code: AppErrorCode, message: string) {
+  constructor(readonly code: ApiErrorCode, message: string) {
     super(message);
-    this.name = 'AppError';
+    this.name = 'ApiError';
     this.status = statusByCode[code];
   }
 }
