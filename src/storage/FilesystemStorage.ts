@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { open, readFile, rename, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
+import { StorageError } from '../errors/StorageError.js';
 import type { StorageAdapter, StorageResource } from './StorageAdapter.js';
 
 const filenames: Record<StorageResource, string> = {
   products: 'products.json',
   users: 'users.json',
   carts: 'carts.json',
-  catalogueSettings: 'catalogue-settings.json',
+  productListSettings: 'catalogue-settings.json',
 };
 
 export class FilesystemStorage implements StorageAdapter {
@@ -16,9 +17,13 @@ export class FilesystemStorage implements StorageAdapter {
   constructor(private readonly dataDir: string) { }
 
   async read(resource: StorageResource): Promise<unknown> {
-    const text = await readFile(join(this.dataDir, filenames[resource]), 'utf8');
-    const data: unknown = JSON.parse(text);
-    return data;
+    try {
+      const text = await readFile(join(this.dataDir, filenames[resource]), 'utf8');
+      const data: unknown = JSON.parse(text);
+      return data;
+    } catch (cause) {
+      throw new StorageError('Failed to read storage document.', { cause });
+    }
   }
 
   update(
@@ -30,13 +35,18 @@ export class FilesystemStorage implements StorageAdapter {
     const operation = previous.then(async () => {
       const current = await this.read(resource);
       const replacement = await transform(current);
-      const json = JSON.stringify(replacement, null, 2);
 
-      if (json === undefined) {
-        throw new Error('Storage replacement must serialize to a JSON document.');
+      try {
+        const json = JSON.stringify(replacement, null, 2);
+
+        if (json === undefined) {
+          throw new TypeError('Storage replacement must serialize to a JSON document.');
+        }
+
+        await this.saveReplacement(resource, json);
+      } catch (cause) {
+        throw new StorageError('Failed to persist storage update.', { cause });
       }
-
-      await this.saveReplacement(resource, json);
       return replacement;
     });
 

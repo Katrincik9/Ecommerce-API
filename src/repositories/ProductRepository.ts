@@ -1,4 +1,5 @@
-import { AppError } from '../errors/AppError.js';
+import { ApiError } from '../errors/ApiError.js';
+import { StorageError } from '../errors/StorageError.js';
 import { parseProductRecord } from '../models/Product.js';
 import type { Product } from '../models/Product.js';
 import type { StorageAdapter } from '../storage/StorageAdapter.js';
@@ -7,7 +8,7 @@ export class ProductRepository {
   constructor(private readonly storage: StorageAdapter) { }
 
   async findProductById(id: number): Promise<Product | undefined> {
-    const products = this.parseProducts(await this.storage.read('products'));
+    const products = await this.getProducts();
     return products.find(product => product.id === id);
   }
 
@@ -16,16 +17,20 @@ export class ProductRepository {
       !Number.isSafeInteger(offset) || offset < 0 ||
       !Number.isSafeInteger(limit) || limit < 1
     ) {
-      throw new AppError('VALIDATION_ERROR', 'Invalid product batch offset or limit.');
+      throw new ApiError('VALIDATION_ERROR', 'Invalid product batch offset or limit.');
     }
 
-    const products = this.parseProducts(await this.storage.read('products'));
+    const products = await this.getProducts();
     return products.sort((a, b) => a.id - b.id).slice(offset, offset + limit);
+  }
+
+  private async getProducts(): Promise<Product[]> {
+    return this.parseProducts(await this.storage.read('products'));
   }
 
   private parseProducts(value: unknown): Product[] {
     if (!Array.isArray(value)) {
-      throw new AppError('PERSISTENCE_ERROR', 'Invalid persisted product collection.');
+      throw new StorageError('Invalid product collection.');
     }
 
     const products = value.map(product => parseProductRecord(product));
@@ -33,7 +38,7 @@ export class ProductRepository {
 
     for (const product of products) {
       if (ids.has(product.id)) {
-        throw new AppError('PERSISTENCE_ERROR', 'Duplicate persisted product ID.');
+        throw new StorageError('Duplicate product ID.');
       }
       ids.add(product.id);
     }

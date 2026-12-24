@@ -1,5 +1,5 @@
-import { AppError } from '../errors/AppError.js';
-import { normalizeEmail, parseUserRecord } from '../models/User.js';
+import { StorageError } from '../errors/StorageError.js';
+import { normalizeUsername, parseUserRecord } from '../models/User.js';
 import type { User } from '../models/User.js';
 import type { StorageAdapter } from '../storage/StorageAdapter.js';
 
@@ -7,30 +7,34 @@ export class UserRepository {
   constructor(private readonly storage: StorageAdapter) { }
 
   async findUserById(id: string): Promise<User | undefined> {
-    const users = this.parseUsers(await this.storage.read('users'));
+    const users = await this.getUsers();
     return users.find((user) => user.id === id);
   }
 
-  async findUserByEmail(email: string): Promise<User | undefined> {
-    const users = this.parseUsers(await this.storage.read('users'));
-    return users.find((user) => user.email === normalizeEmail(email));
+  async findUserByUsername(username: string): Promise<User | undefined> {
+    const users = await this.getUsers();
+    return users.find((user) => user.username === normalizeUsername(username));
+  }
+
+  private async getUsers(): Promise<User[]> {
+    return this.parseUsers(await this.storage.read('users'));
   }
 
   private parseUsers(value: unknown): User[] {
     if (!Array.isArray(value)) {
-      throw new AppError('PERSISTENCE_ERROR', 'Invalid persisted user collection.');
+      throw new StorageError('Invalid user collection.');
     }
 
     const users = value.map(user => parseUserRecord(user));
     const ids = new Set<string>();
-    const emails = new Set<string>();
+    const usernames = new Set<string>();
 
     for (const user of users) {
-      if (ids.has(user.id) || emails.has(user.email)) {
-        throw new AppError('PERSISTENCE_ERROR', 'Duplicate persisted user ID or email.');
+      if (ids.has(user.id) || usernames.has(user.username)) {
+        throw new StorageError('Duplicate user ID or username.');
       }
       ids.add(user.id);
-      emails.add(user.email);
+      usernames.add(user.username);
     }
     return users;
   }
