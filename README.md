@@ -49,7 +49,7 @@ Stop the local server with **Ctrl+C**. Keep `package.json` and `package-lock.jso
 
 - **Tasks 0–5:** Project foundation, models, JSON storage, repositories, and DTOs are complete.
 - **Task 6:** SHA-256 password hashing and JWT token services are implemented; some verification remains outstanding.
-- **Task 8, steps 1-3:** The login service, controller and Bearer authentication middleware are implemented, with login and authentication HTTP checks passing. Step 4 logout documentation remains pending.
+- **Task 8:** Login, Bearer authentication, dependency injection and logout documentation are complete, with component and authentication HTTP checks passing.
 - **Tasks 9–10:** Catalogue/settings and cart feature components have not started.
 - **Task 7, partial wiring:** All eight method/path pairs are mounted in production. Login uses its controller; cart/settings routes use authentication before temporary pass-through callbacks. Remaining feature controllers and administrator-role enforcement await Tasks 9–10.
 
@@ -81,6 +81,8 @@ Stop the local server with **Ctrl+C**. Keep `package.json` and `package-lock.jso
 The cart repository methods and request DTOs are implemented, and route authentication is wired; cart service/controller behavior and successful HTTP operations remain pending.
 
 Passwords use **unsalted SHA-256 solely for this educational project**. It is not suitable for production password storage. JWT access tokens use HS256, include subject and expiry information, and are not persisted by the server. The login service verifies username/password credentials and issues tokens; its controller validates input and returns only public response fields. Authentication middleware verifies Bearer tokens and stores only the verified user ID in typed `response.locals.auth`. The same configured token service issues login tokens and verifies them on protected routes.
+
+Logout is handled by the client removing its token and private UI state. There is no server-side logout endpoint or token revocation: copied tokens remain valid until expiration. After expiration, users must log in again; refresh tokens are not supported.
 
 JSON request bodies have a **16 KiB** limit. API errors use a consistent JSON structure:
 

@@ -2,15 +2,14 @@
 
 ## Current Progress
 
-**Completed:** Tasks 0–5.
+**Completed:** Tasks 0–5 and 8.
 
 **In progress:**
 
 - Task 6 — Remaining verification.
 - Task 7 — Authentication wired; remaining features and HTTP verification pending.
-- Task 8 — Logout documentation pending.
 
-**Next:** Finish Tasks 6 and 8, implement Tasks 9–10, then complete Task 7 and proceed to Task 11.
+**Next:** Finish Task 6, implement Tasks 9–10, then complete Task 7 and proceed to Task 11.
 
 See [Project Overview](PROJECT_OVERVIEW.md) for requirements, [Architecture](ARCHITECTURE.md) for technical design, and individual task files for implementation details.
 
@@ -26,7 +25,7 @@ See [Project Overview](PROJECT_OVERVIEW.md) for requirements, [Architecture](ARC
 | [5. DTOs and request validation](implementation/Task_5.md) | 2 | ✅ Done |
 | [6. Password and token services](implementation/Task_6.md) | 1, 2 | In progress |
 | [7. Create and wire all API routes](implementation/Task_7.md) | 8, 9, 10 | In progress |
-| [8. Login and authentication](implementation/Task_8.md) | 4, 5, 6 | In progress |
+| [8. Login and authentication](implementation/Task_8.md) | 4, 5, 6 | ✅ Done |
 | [9. Catalogue and admin settings](implementation/Task_9.md) | 8 | Not started |
 | [10. Personal carts](implementation/Task_10.md) | 8 | Not started |
 | [11. Integration and handoff](implementation/Task_11.md) | 7; valid users | Not started |

@@ -76,8 +76,8 @@ Implement the login service/controller and Bearer authentication middleware. Rou
 - [x] Valid credentials return a signed access token without a password hash.
 - [x] Invalid credentials return 401; malformed login input returns 400 (DTO validation; JSON-parser errors retain the documented generic 500 behavior).
 - [x] Missing or invalid bearer credentials produce 401 through the authentication middleware (verified in isolation and through HTTP).
-- [ ] No registration, refresh-token or session endpoints/files exist.
-- [ ] Documentation states that copied JWTs remain valid until expiration after client logout.
+- [x] No registration, refresh-token or session endpoints/files exist.
+- [x] Documentation states that copied JWTs remain valid until expiration after client logout.
 
 ## Step 1 implementation and verification
 
@@ -152,6 +152,16 @@ Verified on 2026-12-24 as part of the approved partial [Task 7 wiring](Task_7.md
 - Authenticated requests still reach cart/settings placeholders and return 404. Real feature handlers and administrator-role checks remain pending Tasks 9–10; no successful protected feature behavior is claimed.
 - Typecheck/build passed, and verification processes, listeners and temporary data were cleaned up. Full HTTP evidence and the existing JSON-parser behavior are recorded in Task 7.
 
-The dependency-injection portion of step 4 is implemented. Its README logout explanation remains pending, as do the remaining Task 7 feature integrations.
+## Step 4 completion and final verification
+
+Completed on 2026-12-24:
+
+- Dependencies are injected, and production assembly supplies the same configured token service for issuance and verification.
+- The [README](../../README.md) documents client-side removal of the token and private UI state, copied tokens remaining valid until expiration, and logging in again after expiration.
+- Repository review confirmed that no registration, refresh-token, server-side session, logout or production debug endpoints were added.
+
+Final verification passed: `npm run typecheck`, `npm run build`, isolated service/controller/middleware checks and 38 focused HTTP/log checks using temporary users. The initial HTTP expectation for JSON `null` was corrected to the documented parser-level 500; the corrected checks passed. Temporary data and listeners were cleaned up.
+
+Task 8 is complete. Remaining Task 7 feature integrations and Tasks 9–10 are unchanged and remain pending.
 
 Next: [Task 9: Implement catalogue and administrator settings](Task_9.md).
