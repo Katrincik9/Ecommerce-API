@@ -1,9 +1,13 @@
 import { createApp } from './app.js';
 import { loadConfig } from './config/config.js';
+import { createDependencies } from './createDependencies.js';
+import { createRoutes } from './routes/routes.js';
 
 try {
   const config = loadConfig();
-  const app = createApp();
+  const { authController, authenticate } = createDependencies(config);
+  const routes = createRoutes(authController, authenticate);
+  const app = createApp(routes);
   const server = app.listen(config.port, () => {
     console.info(`API listening on port ${config.port}`);
   });
