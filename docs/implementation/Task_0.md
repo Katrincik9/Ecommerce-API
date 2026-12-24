@@ -62,12 +62,6 @@ Keep all directory names lowercase. Later TypeScript file names can use the Pasc
 - If documentation is already in place, leave it there; do not create a nested `docs/docs` directory or replace existing files.
 - Preserve the `implementation`, `research` and `presentation` subdirectories and their relative links.
 
-### 4. Reserve the optional script location
-
-- Create an empty root-level `scripts` directory only if you intend to implement [Task 10](Task_10.md).
-- Keep provisioning scripts outside `src` because they are explicitly invoked setup tools, not normal API startup behavior.
-- Do not add a seed script or credentials during this task.
-
 Do not initialize the package, install dependencies, create files or run verification commands in this task. Package initialization and configuration belong to Task 1.
 
 ## Completion criteria

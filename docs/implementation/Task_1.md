@@ -27,7 +27,7 @@ REST and MVC are design choices, not additional package dependencies. Models han
 - `src/app.ts`: creates the Express application without starting a listener.
 - `src/server.ts`: connects dependencies and starts the server.
 - `src/config/config.ts`: reads and validates deployment configuration.
-- `src/errors/AppError.ts`: defines expected application errors and stable codes.
+- `src/errors/ApiError.ts`: defines expected application errors and stable codes.
 - `src/middleware/errorHandler.ts`: formats HTTP errors without exposing internal details.
 - `package.json`, `tsconfig.json`, `.env.example`, `.gitignore`, `README.md`.
 - Folders: `config`, `errors`, `models`, `dtos`, `controllers`, `routes`, `middleware`, `services`, `repositories`, `storage` and `data` under `src`; `docs` at the project root.
@@ -63,9 +63,9 @@ npm install --save-dev typescript tsx @types/node @types/express@5 @types/jsonwe
 ### 4. Parse and validate configuration once at startup
 
 - Define a typed configuration object in `src/config/config.ts`. Read values from the environment, validate them, then pass the object into application setup rather than reading environment variables throughout the code.
-- Use consistent documented variable names, for example `PORT`, `DATA_DIR`, `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE` and `JWT_ACCESS_TTL_SECONDS`.
+- Use consistent documented variable names, for example `PORT`, `DATA_DIR`, `JWT_SECRET` and `JWT_ACCESS_TTL_SECONDS`.
 - Validate `PORT` as an integer from 1 through 65535 and the lifetime as a positive safe integer in seconds. Reject malformed values instead of using partial numeric parsing.
-- Require nonblank issuer/audience values and a protected, high-entropy signing secret suitable for HS256. Fail with the variable name, never its secret value, when validation fails. Do not supply a usable default secret.
+- Require a protected, high-entropy signing secret suitable for HS256, dedicated exclusively to this API's access tokens. Fail with the variable name, never its secret value, when validation fails. Do not supply a usable default secret.
 - Resolve `DATA_DIR` to an absolute path using a documented base. The development default can point to `src/data`; production must use a stable writable location that does not change when source is compiled.
 - Explain how environment values are loaded. If using a local environment file, use a mechanism supported by the selected Node.js runtime; an `.env.example` alone does not load variables.
 
@@ -78,9 +78,11 @@ npm install --save-dev typescript tsx @types/node @types/express@5 @types/jsonwe
 
 ### 6. Define a consistent error contract
 
-- Give `AppError` a stable application code, a public message and an HTTP status. Keep domain/storage errors distinct from ordinary not-found results.
+- Give `ApiError` a stable application code, a public message and an HTTP status. Keep domain/storage errors distinct from ordinary not-found results.
+- Keep server failures out of `ApiError`: use HTTP-independent `StorageError` for
+  persistence failures and construct generic internal-error responses in middleware.
 - Use a consistent body, for example `{ "error": { "code": "VALIDATION_ERROR", "message": "Invalid request" } }`, across the API.
-- Map invalid DTO input and malformed request JSON to 400, missing/invalid authentication to 401, denied access to 403 and missing requested entities to 404. Treat oversized JSON as 413.
+- Map invalid DTO input to 400, missing/invalid authentication to 401, denied access to 403 and missing requested entities to 404 through `ApiError`. Do not add parser-specific checks; JSON parser errors use the generic 500 fallback.
 - Map corrupted persistence and unexpected operational failures to a generic 500 response. Do not return stack traces, filesystem paths, raw library errors or credentials to clients.
 - Log unexpected errors server-side with enough non-sensitive context to diagnose the operation. Do not log request bodies, passwords or authorization headers. If headers were already sent, delegate to Express rather than sending a second response.
 
@@ -96,19 +98,23 @@ npm install --save-dev typescript tsx @types/node @types/express@5 @types/jsonwe
 1. Run `npm run typecheck` and `npm run build`.
 2. With valid configuration, run the documented development and built-server commands separately; stop each listener after checking startup.
 3. Remove a required variable or use an invalid port and confirm startup fails clearly without printing secrets.
-4. Manually import/create the application and confirm no socket is opened. Send malformed JSON to a JSON-handling endpoint once routes exist and confirm the standard 400 body.
+4. Manually import/create the application and confirm no socket is opened. Send malformed JSON to a JSON-handling endpoint and confirm the generic 500 body.
 
 ## Acceptance checks
 
 - [x] The project type-checks and builds.
 - [x] The server starts with valid configuration and fails clearly with invalid configuration.
 - [x] Importing `app.ts` does not start a server.
-- [x] Malformed JSON produces a client error rather than an unhandled exception.
+- [x] Malformed JSON produces the generic 500 response rather than an unhandled exception.
 - [x] No mappers, validators or storage-records directories are introduced.
 
 ## Verification results
 
 Verified on 2026-12-21 with Node.js 24.19.0:
+
+The parser-specific error mapping was subsequently removed by decision on 2026-12-23. The historical malformed-JSON 400 results below do not describe the current handler.
+
+Verification after removal: `npm run typecheck` and `npm run build` passed. Six isolated HTTP checks confirmed expected `ApiError` responses, unknown-route 404, generic 500 responses for unexpected errors and malformed/oversized JSON, and successful valid JSON handling. No runtime data was accessed, and the temporary listener was closed.
 
 - `npm run typecheck` and `npm run build` passed.
 - `npm run dev` and `npm start` were run separately with temporary configuration. Both served the expected JSON 404 response and returned the standard 400 response for malformed JSON over HTTP.
@@ -119,5 +125,17 @@ Verified on 2026-12-21 with Node.js 24.19.0:
 This verifies the API foundation only. Feature endpoints, filesystem persistence and working user provisioning remain later-task responsibilities.
 
 Startup error handling was subsequently simplified to one try/catch: configuration and synchronous startup failures now log `Server startup failed.` and exit with code 1, without identifying the invalid variable. Asynchronous listener failures retain their separate error handler.
+
+### JWT configuration simplification — verified on 2026-12-22
+
+- Removed issuer and audience configuration fields, their environment-example
+  entries and the unused text-validation helper. The signing secret and access
+  lifetime remain configured and validated.
+- `npm run typecheck` and `npm run build` passed.
+- Isolated manual checks of compiled `loadConfig` confirmed configuration loads
+  without issuer/audience, returns only the supported fields, preserves defaults
+  and production overrides, and still rejects invalid secrets, lifetimes, ports
+  and production data-directory paths without exposing the secret.
+- JWT issuance/verification and HTTP integration remain pending in later tasks.
 
 Next: [Task 2: Define models and persisted data](Task_2.md).

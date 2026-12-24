@@ -1,81 +1,86 @@
-# Task 9: Implement authenticated cart operations
+# Task 9: Implement catalogue pagination and admin settings
 
 ## Goal
 
-Let authenticated users read, replace and clear only their own carts, with changes saved across restarts.
+Implement product browsing and administrator-settings services, controllers and authorization middleware. [Task 7](Task_7.md) creates and wires their routes.
 
 ## Dependencies
 
-[Task 7](Task_7.md).
+[Task 8](Task_8.md).
 
 ## Files
 
-- `src/services/CartService.ts`
-- `src/controllers/CartController.ts`
-- `src/routes/routes.ts`
+- `src/services/ProductService.ts`
+- `src/services/ProductListSettingsService.ts`
+- `src/controllers/ProductController.ts`
+- `src/controllers/ProductListSettingsController.ts`
+- `src/middleware/requireAdmin.ts`
 
 ## Implementation steps
 
-### 1. Connect the protected routes to the caller
+### 1. Implement settings reads and updates
 
-- Register `GET /cart`, `PUT /cart` and `DELETE /cart` with authentication before `CartController`.
-- Extract the typed authenticated `userId` and pass it separately from item input into `CartService`.
-- Use DTO validation for PUT and reject submitted owner/cart identity fields. There is no separate cart ID.
-- Document one success contract in `CartDTO` and the README: 200 with a cart view is sufficient for all three operations.
+- In `ProductListSettingsService`, inject `ProductListSettingsRepository` and provide read/update operations.
+- Recheck updates with the shared model predicate: `batchSize` must be a numeric integer from 10 to 20 inclusive, even for non-HTTP callers.
+- Return settings only after the repository commits. Read saved settings when requested; do not cache the startup value or substitute defaults for broken data.
 
-**Why:** Every cart operation belongs to the verified caller, never an owner supplied by the request.
+**Why:** There is one saved batch-size rule, and failed saves must never look successful.
 
-### 2. Read the cart with current product information
+### 2. Implement administrator authorization and settings controllers
 
-- Inject `CartRepository` and `ProductRepository` into `CartService`. Return an empty `items` array for an unstored cart without creating a record on GET.
-- Build the view from saved product IDs/quantities and current catalogue fields, using the Task 2 price representation.
-- Keep removed products visible with their ID, quantity and an explicit unavailable indication such as `available: false`. Document the exact DTO shape; omit unavailable product data or use a nullable product field.
-- Missing/corrupt data files remain errors. Do not treat repository failures as empty carts or unavailable products.
+- In `requireAdmin`, load the current user using the authenticated user ID. Allow only a current `admin`; return 403 for a regular user and 401 for a missing user.
+- Do not trust roles from tokens or client input. Repository failures remain server errors.
+- Prepare handlers for `GET /admin/catalogue-settings` and `PATCH /admin/catalogue-settings`. Task 7 registers them with `authenticate`, then `requireAdmin`, then the controller.
+- GET returns the settings DTO. PATCH validates `{ "batchSize": 20 }`, calls the service and returns the committed settings DTO with 200.
 
-**Why:** Users see their saved choices and current trusted product data, including products they can no longer buy.
+**Why:** Only current administrators can read or change settings, and demotion takes effect on the next request.
 
-### 3. Validate and save a complete replacement
+### 3. Implement the public product-batch controller
 
-- Treat `{ "items": [...] }` as the full desired cart: omitted items are removed and `[]` empties it. Missing `items` is invalid.
-- Recheck positive safe-integer quantities and unique product IDs in the service, including for non-HTTP callers.
-- Confirm every product exists before saving anything. Reject the entire replacement if any reference is absent, including a previously saved unavailable product.
-- Document the validation error code, for example 400 `INVALID_CART_PRODUCT`. Storage failures remain server errors.
-- Save through the owner-scoped repository and await commit. Create the cart on its first PUT; persist only product IDs and quantities per item, not submitted product data.
+- Prepare the handler for public `GET /products`. In `ProductController`, validate the query with the DTO and pass only the offset to `ProductService`; Task 7 registers the route.
+- Reject invalid/repeated offsets with 400. Ignore all other query parameters, including `limit` and `batchSize`; always use the saved batch size.
+- Inject `ProductRepository` and `ProductListSettingsService` into `ProductService`. Read one current batch-size value per request and fetch the corresponding ID-ordered slice.
+- Return public product DTOs as a bare array with 200: a shorter final batch or `[]` beyond the end, without pagination metadata.
 
-**Why:** One invalid item must not partially change the cart, and clients cannot control prices or another user's data.
+**Why:** Visitors can browse products while the server, not the client, controls the response batch size.
 
-### 4. Clear the cart and explain replacement behavior
+### 4. Document how clients continue browsing
 
-- Implement DELETE through the owner-scoped repository. Repeated clearing, including an absent cart, returns the same empty result.
-- Preserve all other users' carts and return success only after any required save completes.
-- In the README, explain that PUT replaces the whole list and the last successfully committed replacement wins; concurrent edits are not merged.
+- In the README, start at offset zero, append each successful array and advance by its actual length.
+- Stop after `[]`; keep the offset unchanged on error. Do not advance by a hardcoded batch size or issue overlapping continuation requests for the same offset.
+- Explain that changing batch size preserves continuation for an unchanged catalogue, but product insertions/deletions can shift offsets.
 
-**Why:** Clearing is safe to repeat, and clients know to submit their entire intended cart.
+**Why:** Clients can keep browsing correctly even when an administrator changes the batch size between requests.
 
 ## Scope and limits
 
-- Do not add item-level endpoints, totals, checkout, inventory checks or client-controlled owner/price fields.
-- Reuse Task 4 repository updates and Task 5 DTOs; do not add another persistence or validation layer.
-- Product lookup and cart saving are not a cross-file transaction. Removed products are handled by the unavailable view.
+- Do not add product mutation endpoints, cursors, totals, caches or frontend implementation.
+- Reuse repository sorting and DTO validation rather than duplicating them in controllers.
+- Do not create routes or assemble production dependencies; Task 7 owns that work.
+- JSON pagination reduces response size, not necessarily file reads or memory usage. It does not provide a catalogue snapshot.
 
 ## Verification procedure
 
-1. Use two users and temporary product/cart files. Assert each user's initial cart view is empty and GET does not create stored records.
-2. PUT a complete list, then replace it with changed quantities and omitted items. GET must match the new complete state.
-3. Clear twice and confirm an empty result both times.
-4. Submit zero/negative/fractional/string quantities, duplicate IDs and a mixed valid/absent product list; assert failure and byte-for-byte unchanged persisted cart data.
-5. Attempt owner/price overrides and verify the other user's cart and catalogue prices are unchanged.
-6. Remove a referenced product from the fixture, GET the existing cart and assert its explicit unavailable representation. A new PUT with that reference must fail.
-7. Recreate the application over the same data and confirm both ownership isolation and persistence. Concurrent writes for different owners must preserve both carts.
-8. Perform the checks above manually, then run `npm run typecheck` and `npm run build`.
+Perform these checks through direct service/controller/middleware invocations with isolated data in this task. References to requests below describe the intended HTTP behavior; repeat the checks through the registered routes in Task 7. Record component verification separately from pending HTTP verification.
+
+- Seed an isolated fixture with exactly 45 uniquely identified products in deliberately unsorted order.
+- As admin, set 10 and request offset 0: assert an array of exactly 10 products in ID order. Set 20 and repeat: assert exactly 20.
+- With batch size 10, request offset 40 and assert five products; request offset 45 and assert `[]`.
+- Manually check continuation across a settings change: fetch 10 at offset 0, change to 20, fetch at offset 10, then offset 30. Confirm the concatenated IDs contain all 45 products once.
+- Cover 10/20 boundaries, 9/21/fractions/strings, ignored query parameters that cannot override the saved batch size, and both settings routes with no token and a regular user's token.
+- Demote the administrator in the temporary user fixture after issuing its token; the next settings request must fail with 403.
+- Remove that user and confirm 401. Simulate a settings-save failure and confirm it is not reported as success.
+- Recreate the storage/repository/service instances over the same files and confirm the last committed settings still apply.
+- Run `npm run typecheck` and `npm run build`.
 
 ## Acceptance checks
 
-- [ ] A new user's cart view is empty.
-- [ ] Adding, changing quantities, removing entries and clearing the cart work.
-- [ ] Invalid quantities, duplicate entries and nonexistent replacement products fail without partially saving the cart.
-- [ ] Users cannot read or modify another user's cart.
-- [ ] Client-supplied prices cannot override catalogue prices.
-- [ ] Cart changes survive a restart and preserve other users' data.
+- [ ] With the 45-product fixture, saved batch sizes 10 and 20 return exactly 10 and 20 records on the first request.
+- [ ] Offset 40 with saved batch size 10 returns five records; offset 45 returns an empty array.
+- [ ] Batch sizes 9, 21, fractional values and strings are rejected; 10 and 20 are accepted.
+- [ ] Changing batch size between requests preserves continuation when the frontend uses its actual received count and catalogue contents are unchanged.
+- [ ] Unauthenticated settings requests return 401; non-admin requests return 403.
+- [ ] Removing an admin role takes effect on the next settings request even with an unexpired JWT.
+- [ ] Persisted settings survive recreation of the storage/repository/service instances; HTTP restart verification remains for Task 11.
 
-Next: [Task 10: Optional user provisioning](Task_10.md).
+Next: [Task 10: Implement cart operations](Task_10.md).

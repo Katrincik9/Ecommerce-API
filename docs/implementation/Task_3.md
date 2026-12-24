@@ -12,6 +12,7 @@ Build a storage adapter that reads JSON files and safely saves updates. Reposito
 
 - `src/storage/StorageAdapter.ts`
 - `src/storage/FilesystemStorage.ts`
+- `src/errors/StorageError.ts`
 
 ## Implementation steps
 
@@ -29,7 +30,8 @@ Build a storage adapter that reads JSON files and safely saves updates. Reposito
 - In `FilesystemStorage.ts`, accept the validated absolute data-directory path from configuration.
 - Map resource names to `products.json`, `users.json`, `carts.json` and `catalogue-settings.json`. Do not accept arbitrary filenames or request-provided paths.
 - Use `node:fs/promises` to read UTF-8 text, parse it and return it as `unknown`.
-- Propagate missing-file, filesystem and JSON parse errors. Do not create missing files, repair data or return defaults.
+- Report missing-file, filesystem and JSON parse errors as `StorageError`, preserving
+  the original cause. Do not create missing files, repair data or return defaults.
 
 **Why:** Only known data files can be accessed, and broken server data remains an explicit failure.
 
@@ -37,6 +39,8 @@ Build a storage adapter that reads JSON files and safely saves updates. Reposito
 
 - Keep a promise queue per resource. Inside the queue, read the latest document, await the transform and serialize its replacement. Do not expose a separate write method.
 - Reject serialization failures or output that is not a JSON document before writing.
+- Report serialization and filesystem update failures as `StorageError`, preserving
+  their causes. Propagate transform errors unchanged so application errors remain distinct.
 - Create a uniquely named temporary file beside the destination using exclusive creation, write the complete JSON and close it. Rename it over the destination; never delete the destination first.
 - If an operation fails, reject the caller's update and remove only its temporary file, if created. If cleanup also fails, report both failures without hiding the original cause.
 - Keep the queue usable after rejection. A failed transform, serialization, write or rename must leave the destination unchanged.
@@ -85,5 +89,21 @@ Storage simplification verified on 2026-12-22:
 - Write, close and cleanup failures were not exercised in this verification.
 
 Repositories and application wiring remain outside this task.
+
+### Error separation — verified on 2026-12-22
+
+- `npm run typecheck` and `npm run build` passed.
+- Isolated manual checks against compiled modules confirmed `StorageError` for
+  missing/malformed files, invalid model records, invalid collections and duplicate
+  records, and serialization, temporary-file creation and rename failures.
+- Original causes were retained; update callback errors propagated unchanged.
+  Failed serialization preserved the destination, rename failure cleaned up its
+  temporary file, and subsequent concurrent updates persisted through a fresh adapter.
+- Temporary HTTP routes confirmed expected application errors and malformed JSON
+  remain 400, unmatched routes remain 404, and storage/unexpected failures return
+  only generic `INTERNAL_ERROR` 500 responses. Logs distinguished persistence from
+  unexpected failures without exposing raw errors.
+- Temporary data and the HTTP listener were removed. Runtime data was untouched.
+  Write, close and cleanup-failure paths were not exercised.
 
 Next: [Task 4: Implement repositories](Task_4.md).

@@ -1,84 +1,157 @@
-# Task 8: Implement catalogue pagination and admin settings
+# Task 8: Implement login and authentication middleware
 
 ## Goal
 
-Expose public product browsing and administrator-only settings that control how many products each request returns.
+Implement the login service/controller and Bearer authentication middleware. Route creation and application wiring belong to [Task 7](Task_7.md).
 
 ## Dependencies
 
-[Task 7](Task_7.md).
+[Task 4](Task_4.md), [Task 5](Task_5.md) and [Task 6](Task_6.md).
 
 ## Files
 
-- `src/services/ProductService.ts`
-- `src/services/CatalogueSettingsService.ts`
-- `src/controllers/ProductController.ts`
-- `src/controllers/CatalogueSettingsController.ts`
-- `src/middleware/requireAdmin.ts`
-- `src/routes/routes.ts`
+- `src/services/AuthService.ts`
+- `src/controllers/AuthController.ts`
+- `src/middleware/authenticate.ts`
 
 ## Implementation steps
 
-### 1. Implement settings reads and updates
+### 1. Implement login in `AuthService`
 
-- In `CatalogueSettingsService`, inject `CatalogueSettingsRepository` and provide read/update operations.
-- Recheck updates with the shared model predicate: `batchSize` must be a numeric integer from 10 to 20 inclusive, even for non-HTTP callers.
-- Return settings only after the repository commits. Read saved settings when requested; do not cache the startup value or substitute defaults for broken data.
+- Inject `UserRepository`, `PasswordHashService` and `TokenService`.
+- Find the user with `findUserByUsername` under the existing username policy (trim surrounding whitespace, preserve case), verify the stored password hash and issue a token for the persisted user ID only after success. Email is not a login identifier.
+- Return the same 401 code and message for an unknown username and a wrong password, for example `INVALID_CREDENTIALS` / `Invalid username or password`.
+- Let repository failures, malformed hashes and token-signing failures remain server errors, not invalid credentials.
 
-**Why:** There is one saved batch-size rule, and failed saves must never look successful.
+**Why:** One use case connects user lookup, password verification and token issuance without revealing whether a username exists in error responses.
 
-### 2. Protect and expose administrator settings
+### 2. Implement the login controller
 
-- In `requireAdmin`, load the current user using the authenticated user ID. Allow only a current `admin`; return 403 for a regular user and 401 for a missing user.
-- Do not trust roles from tokens or client input. Repository failures remain server errors.
-- Register `GET /admin/catalogue-settings` and `PATCH /admin/catalogue-settings` with `authenticate`, then `requireAdmin`, then the controller.
-- GET returns the settings DTO. PATCH validates `{ "batchSize": 20 }`, calls the service and returns the committed settings DTO with 200.
+- In `AuthController`, validate `{ "username": "...", "password": "..." }` with the auth DTO, call the service and return the response DTO with 200. No email is required.
+- Use `toLoginResponse(token, user)` to return only
+  `{ token, user: { id, username, fullname, role } }`; `fullname` comes from the
+  persisted `name.firstname` and `name.lastname`. Never serialize the private user.
+- Prepare the handler for public `POST /auth/login`; Task 7 registers it.
+- Let centralized error handling return 400 for malformed input, 401 for invalid credentials and 500 for internal failures.
 
-**Why:** Only current administrators can read or change settings, and demotion takes effect on the next request.
+**Why:** The controller translates HTTP input/output while the service owns the login operation.
 
-### 3. Expose public product batches
+### 3. Add Bearer authentication middleware
 
-- Register public `GET /products`. In `ProductController`, validate the query with the DTO and pass only the offset to `ProductService`.
-- Reject invalid/repeated offsets and client `limit`/`batchSize` parameters with 400.
-- Inject `ProductRepository` and `CatalogueSettingsService` into `ProductService`. Read one current batch-size value per request and fetch the corresponding ID-ordered slice.
-- Return public product DTOs as a bare array with 200: a shorter final batch or `[]` beyond the end, without pagination metadata.
+- Read `request.headers.authorization` and require a nonempty Bearer token. Reject missing or malformed credentials; do not read tokens from bodies or queries.
+- Do not add dedicated duplicate-header or multiple-token detection, inspect `rawHeaders` or count Authorization headers. These use cases are outside this task's scope.
+- Match the scheme case-insensitively without changing token bytes. Verify through `TokenService` and call `next()` only after success.
+- Store only the verified user ID in `response.locals.auth`. Export an `AuthLocals` type with optional `auth: { userId: string }` for protected handlers to use with Express response/middleware generics and narrow before access. Do not extend the Express request type.
+- Return 401 with a Bearer challenge for known invalid/expired credentials. Unexpected verification failures go to centralized server-error handling.
 
-**Why:** Visitors can browse products while the server, not the client, controls the response batch size.
+**Why:** Protected features can use a trusted caller identity instead of accepting user IDs from clients.
 
-### 4. Document how clients continue browsing
+### 4. Support dependency injection and document logout
 
-- In the README, start at offset zero, append each successful array and advance by its actual length.
-- Stop after `[]`; keep the offset unchanged on error. Do not advance by a hardcoded batch size or issue overlapping continuation requests for the same offset.
-- Explain that changing batch size preserves continuation for an unchanged catalogue, but product insertions/deletions can shift offsets.
+- Accept the required repositories and technical services through dependency injection rather than creating them per request.
+- Allow the same configured token service to be supplied for issuing and verifying tokens. Task 7 owns production dependency assembly and application wiring.
+- Update the README: client logout removes the token and private UI state; copied tokens remain valid until expiry, after which users log in again.
 
-**Why:** Clients can keep browsing correctly even when an administrator changes the batch size between requests.
+**Why:** Issuance and verification use the same configuration, with clear startup and token-lifetime behavior.
 
 ## Scope and limits
 
-- Do not add product mutation endpoints, cursors, totals, caches or frontend implementation.
-- Reuse repository sorting and DTO validation rather than duplicating them in controllers.
-- JSON pagination reduces response size, not necessarily file reads or memory usage. It does not provide a catalogue snapshot.
+- Do not add registration, refresh tokens, server-side sessions, logout endpoints or production debug routes.
+- Keep administrator-role checks for Task 9 and cart behavior for Task 10.
+- Do not create or mount routes in this task; Task 7 owns all endpoint registration.
+- Identical credential error responses do not promise identical response timing.
 
 ## Verification procedure
 
-- Seed an isolated fixture with exactly 45 uniquely identified products in deliberately unsorted order.
-- As admin, set 10 and request offset 0: assert an array of exactly 10 products in ID order. Set 20 and repeat: assert exactly 20.
-- With batch size 10, request offset 40 and assert five products; request offset 45 and assert `[]`.
-- Manually check continuation across a settings change: fetch 10 at offset 0, change to 20, fetch at offset 10, then offset 30. Confirm the concatenated IDs contain all 45 products once.
-- Cover 10/20 boundaries, 9/21/fractions/strings, invalid query overrides, and both settings routes with no token and a regular user's token.
-- Demote the administrator in the temporary user fixture after issuing its token; the next settings request must fail with 403.
-- Remove that user and confirm 401. Simulate a settings-save failure and confirm it is not reported as success.
-- Recreate the application over the same files and confirm the last committed settings still apply.
+- Manually invoke the service, controller and middleware in isolation for successful login, unknown user, wrong password and malformed body. Check both error codes and public response fields.
+- Use temporary user data with hashes generated by the real password service; reuse this isolated dataset rather than rehashing unnecessarily for every check.
+- Check missing, malformed, altered and expired bearer credentials by invoking the middleware directly; do not add a production debug endpoint.
+- Verify a valid bearer token reaches the protected handler with the expected user ID and that neither response bodies nor logs expose hashes or credentials.
+- Include scheme casing in manual middleware checks. Dedicated duplicate-header and multiple-token checks are not required.
 - Run `npm run typecheck` and `npm run build`.
+- Repeat these cases through HTTP in Task 7 after routes exist; record component verification separately from pending HTTP verification.
 
 ## Acceptance checks
 
-- [ ] With the 45-product fixture, saved batch sizes 10 and 20 return exactly 10 and 20 records on the first request.
-- [ ] Offset 40 with saved batch size 10 returns five records; offset 45 returns an empty array.
-- [ ] Batch sizes 9, 21, fractional values and strings are rejected; 10 and 20 are accepted.
-- [ ] Changing batch size between requests preserves continuation when the frontend uses its actual received count and catalogue contents are unchanged.
-- [ ] Unauthenticated settings requests return 401; non-admin requests return 403.
-- [ ] Removing an admin role takes effect on the next settings request even with an unexpired JWT.
-- [ ] Persisted settings survive an application restart.
+- [x] Valid credentials return a signed access token without a password hash.
+- [x] Invalid credentials return 401; malformed login input returns 400 (DTO validation; JSON-parser errors retain the documented generic 500 behavior).
+- [x] Missing or invalid bearer credentials produce 401 through the authentication middleware (verified in isolation and through HTTP).
+- [ ] No registration, refresh-token or session endpoints/files exist.
+- [ ] Documentation states that copied JWTs remain valid until expiration after client logout.
 
-Next: [Task 9: Implement cart operations](Task_9.md).
+## Step 1 implementation and verification
+
+Implemented and verified on 2026-12-24:
+
+- `AuthService` receives `UserRepository`, `PasswordHashService` and `TokenService` through constructor injection.
+- `login(username, password)` uses the repository's trimmed, case-sensitive username lookup, verifies the unchanged password and signs only the persisted user ID after successful verification.
+- Unknown usernames and wrong passwords both throw 401 `UNAUTHORIZED` / `Invalid username or password`, reusing the existing application error code.
+- The service returns `{ token, user }` internally. The controller must use `toLoginResponse` rather than serialize the private user directly.
+- Repository, malformed-hash, password-service and signing failures propagate unchanged.
+
+Verification completed:
+
+- `npm run typecheck` and `npm run build`.
+- Isolated manual checks of compiled components with temporary users and a real generated password hash: successful login, username trimming and case sensitivity, exact password preservation, rejection of email as a login identifier, identical credential errors and signing only after verification.
+- Verified the issued token resolves to the persisted user ID and the existing response DTO returns exactly the public fields without the hash.
+- Simulated repository, password-service and signing failures propagated unchanged. Malformed stored hashes, corrupt JSON and missing storage remained server errors.
+- Login did not modify stored users. Temporary data was removed.
+
+No routes or production dependency wiring were changed.
+
+## Step 2 implementation and verification
+
+Implemented and verified on 2026-12-24:
+
+- `AuthController` receives `AuthService` through constructor injection and exposes a bound asynchronous `login` handler.
+- The handler treats the body as `unknown`, validates it with `validateLoginRequest`, calls the service and sends HTTP 200 with `toLoginResponse(token, user)`.
+- The response is typed as `LoginResponseDTO`; only the token and public user fields are returned.
+- Validation and service errors reject the handler's promise unchanged. Express 5 will forward these to centralized error handling when Task 7 wires the route.
+
+Verification completed:
+
+- `npm run typecheck` and `npm run build`.
+- Isolated manual invocation of the compiled, detached handler using temporary users and the real service/repository/password/token components.
+- Successful login returned exactly the public response fields, a verified token for the persisted ID, the stored role and full name, with no password hash. Extra request fields did not override stored identity or role.
+- Fifteen malformed body cases returned 400 through the existing error handler without calling the service.
+- Unknown username, wrong password, case mismatch, altered password whitespace and an empty password produced identical 401 errors. The empty password followed the existing DTO contract rather than a new controller rule.
+- Internal rejections propagated unchanged. Malformed stored hashes, corrupt JSON and missing storage produced generic 500 responses through the existing error handler, without sensitive response or log data.
+- The first manual check incorrectly expected a `STORAGE_ERROR` log code. After checking `StorageError`, the focused error checks passed with the existing `PERSISTENCE_ERROR` code; application code was unchanged.
+- Login did not modify stored users. Temporary data was removed.
+
+No routes, middleware or production dependency wiring were changed in step 2.
+
+## Step 3 implementation and verification
+
+Implemented and verified on 2026-12-24:
+
+- `createAuthenticate(tokenService)` returns an Express middleware using the injected token service.
+- It reads `request.headers.authorization`, extracts a nonempty Bearer token with a case-insensitive scheme and passes the unchanged token to `TokenService.verify`.
+- Missing, malformed or invalid credentials are forwarded as 401 `UNAUTHORIZED` / `Authentication required` with `WWW-Authenticate: Bearer`.
+- `TokenService.verify` returns `undefined` for expected invalid tokens. Unexpected synchronous verification failures propagate to Express, which forwards them unchanged to centralized server-error handling; no middleware `try/catch` is needed.
+- The exported `AuthLocals` type defines optional `auth: { userId: string }`. Only the verified user ID is stored in `response.locals.auth` before calling `next()` without an error. No Express request declaration file is needed.
+- No duplicate-header or multiple-token detection, `rawHeaders` inspection, user lookup or role checks were added.
+
+Verification completed:
+
+- `npm run typecheck` and `npm run build`.
+- Isolated manual invocation of the compiled middleware with real, in-memory tokens verified successful continuation exactly once, expected user identity, scheme casing and unchanged token bytes.
+- Missing/malformed credentials and invalid, expired, altered and wrong-key tokens produced the exact 401 response and Bearer challenge without reaching the protected continuation. Body/query tokens were ignored.
+- An unexpected verification exception propagated unchanged and produced a generic 500 through the existing error handler. Responses and captured logs contained no tokens, signing secrets or raw internal errors.
+- No runtime data, temporary files or listeners were created.
+- After moving the identity to `response.locals.auth`, typecheck/build and focused manual checks passed again: protected continuation reads the verified ID from locals, existing locals are preserved, the request is unchanged, and 401/500 error behavior is preserved. The request declaration file was removed.
+- After removing the redundant verification `try/catch`, typecheck/build and isolated in-memory Express router checks passed: successful authentication and credential errors were preserved, and Express caught an unexpected synchronous verification exception unchanged and dispatched it to the generic 500 handler.
+
+## Authentication HTTP wiring verification
+
+Verified on 2026-12-24 as part of the approved partial [Task 7 wiring](Task_7.md#partial-authentication-wiring--verified-on-2026-12-24):
+
+- The production entry point now assembles the authentication dependencies once, using the same token service for issuance and verification, and mounts the injected router.
+- Login and authentication checks passed through HTTP with isolated temporary users: exact public responses, invalid credentials, DTO validation, internal failures and Bearer rejection/acceptance on all six protected route declarations.
+- The latest simplified middleware was exercised through Express, including its thrown `ApiError` path and `response.locals.auth` identity handoff.
+- Authenticated requests still reach cart/settings placeholders and return 404. Real feature handlers and administrator-role checks remain pending Tasks 9–10; no successful protected feature behavior is claimed.
+- Typecheck/build passed, and verification processes, listeners and temporary data were cleaned up. Full HTTP evidence and the existing JSON-parser behavior are recorded in Task 7.
+
+The dependency-injection portion of step 4 is implemented. Its README logout explanation remains pending, as do the remaining Task 7 feature integrations.
+
+Next: [Task 9: Implement catalogue and administrator settings](Task_9.md).

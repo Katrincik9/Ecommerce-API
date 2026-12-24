@@ -6,7 +6,7 @@ Check that the completed features work together, survive a restart and are docum
 
 ## Dependencies
 
-[Task 8](Task_8.md) and [Task 9](Task_9.md). Valid pre-provisioned users are required; [Task 10](Task_10.md) remains optional.
+[Task 7](Task_7.md). Valid pre-provisioned users are required.
 
 ## Files
 
@@ -28,7 +28,7 @@ Check that the completed features work together, survive a restart and are docum
 ### 2. Verify one complete API workflow
 
 - Use an isolated dataset with 45 products, batch size 10, empty carts and regular/admin users.
-- Browse publicly and confirm an array of 10 products. Log in as the regular user, replace a cart and read it back with current catalogue data.
+- Browse publicly and confirm an array of 10 products. Log in as the regular user, add a cart product, increment it with another POST, then increase/decrease it with PATCH and read it back with current catalogue data.
 - Confirm protected routes return 401 without a token and settings return 403 for a regular user. Verify one user cannot affect the other's cart.
 - As admin, save batch size 20. Continue browsing at offset 10, advancing by actual response length until `[]`; verify all 45 IDs appear once.
 - Clear the cart twice and confirm an empty result. Check actual response fields and error codes, not only statuses.
@@ -49,8 +49,8 @@ Check that the completed features work together, survive a restart and are docum
 
 - Update the README with prerequisites, commands, environment loading, data-directory/file setup and user provisioning. Keep `.env.example` variable names and units accurate without a working secret.
 - Document each endpoint below: access, request body/query, success shape/status and the shared 400/401/403/404/413/500 error envelope.
-- Include safe login, Bearer cart replacement and admin settings examples. Explain pagination by received count, complete cart replacement and the unavailable-product representation.
-- State token expiry/client logout behavior, current-role authorization, last-successful cart replacement and pagination limits when products change.
+- Include safe login, Bearer cart add-item/quantity-change and admin settings examples. Explain pagination by received count, one-unit mutations, removal when decreasing from 1 and the unavailable-product representation.
+- State token expiry/client logout behavior, current-role authorization, queued cart mutations and pagination limits when products change.
 - Require HTTPS, protected secrets, restricted file access and a persistent writable data directory. Support one process/shared adapter only; file replacement is not a backup or cross-file transaction.
 - Only if the frontend requires another origin, configure and verify a deliberate CORS allowlist and preflight behavior. CORS does not replace authentication.
 
@@ -59,6 +59,7 @@ Check that the completed features work together, survive a restart and are docum
 ## Scope and limits
 
 - Verify integration manually with isolated data; do not add automated suites, rebuild completed features or add infrastructure.
+- Route creation and production dependency assembly are completed in Task 7; this task verifies their integration rather than introducing routes.
 - No registration, refresh tokens, token revocation, sessions, extra endpoints or frontend work.
 - Leave presentation slides unchanged. Record unresolved failures rather than marking incomplete work as verified.
 
@@ -76,7 +77,8 @@ Check that the completed features work together, survive a restart and are docum
 | GET | `/products?offset=0` | Public |
 | POST | `/auth/login` | Public |
 | GET | `/cart` | Authenticated |
-| PUT | `/cart` | Authenticated |
+| POST | `/cart/items` | Authenticated |
+| PATCH | `/cart/items/:productId` | Authenticated |
 | DELETE | `/cart` | Authenticated |
 | GET | `/admin/catalogue-settings` | Admin |
 | PATCH | `/admin/catalogue-settings` | Admin |

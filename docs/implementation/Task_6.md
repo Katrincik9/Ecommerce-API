@@ -64,7 +64,7 @@ The stored password hash has the following format:
 - Return only a typed identity such as `{ userId: subject }`, not the complete token payload.
 - Return `undefined` for known invalid/expired tokens (including invalid required claims); later authentication middleware maps this to 401. Unexpected library failures remain server errors.
 
-**Why:** Protected routes need a verified identity; Task 8 separately checks the user's current saved role.
+**Why:** Protected routes need a verified identity; Task 9 separately checks the user's current saved role.
 
 ## Scope and limits
 
@@ -144,7 +144,7 @@ Implemented and verified on 2026-12-23:
 
 The SHA-256 verifier rejects colon-separated encodings, including hashes from
 the previous scrypt format. Existing scrypt hashes are not compatible.
-HTTP integration belongs to [Task 9a](Task_9a.md), after the login components in Task 7. Unsalted SHA-256 is an educational-project
+HTTP integration belongs to [Task 7](Task_7.md), after the login components in Task 8. Unsalted SHA-256 is an educational-project
 choice, not suitable for production password storage.
 
-Next: [Task 7: Implement login and authentication](Task_7.md).
+Next: [Task 8: Implement login and authentication](Task_8.md), then complete [Task 7: Create and wire all API routes](Task_7.md) after its feature dependencies.

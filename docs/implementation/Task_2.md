@@ -13,7 +13,7 @@ Define domain types and the functions that check and convert persisted data.
 - `src/models/Product.ts`
 - `src/models/User.ts`
 - `src/models/Cart.ts`
-- `src/models/CatalogueSettings.ts`
+- `src/models/ProductListSettings.ts`
 - `src/data/products.json`
 - `src/data/users.json`
 - `src/data/carts.json`
@@ -31,10 +31,13 @@ Define domain types and the functions that check and convert persisted data.
 
 ### 2. Define users without session state
 
-- Define a nonempty string `id`, `email`, `passwordHash` and `role`. Restrict role to the literal values `user` and `admin`; invalid roles must not become regular users by default.
+- Define a nonempty string `id`, `username`, `passwordHash` and `role`. Email is not required. Restrict role to the literal values `user` and `admin`; invalid roles must not become regular users by default.
+- Preserve the existing `name: { firstname, lastname }` structure. Both components
+  must be nonblank strings; trim and copy them in the parser. Task 5 uses them to
+  produce public `fullname` without adding another persisted field.
 - Require nonempty identity/login fields and a stored hash string. The strict scrypt encoding verifier is implemented in [Task 6](Task_6.md); never interpret malformed hash data as an ordinary incorrect password.
 - Store neither plaintext passwords nor access tokens. A user model is private application data and must never be serialized directly into an HTTP response.
-- Normalize email by trimming surrounding whitespace and lowercasing it with the exported `normalizeEmail` function. Persistence conversions store the normalized email; repositories, login and provisioning must use the same function for matching and uniqueness. Never apply email normalization to passwords or password hashes.
+- Normalize usernames by trimming surrounding whitespace with the exported `normalizeUsername` function. Preserve case: `Alice` and `alice` are distinct usernames. Persistence conversions store the trimmed username; repositories, login and provisioning must use the same function for matching and uniqueness. Never normalize passwords or password hashes.
 
 ### 3. Define carts with inline entries
 
@@ -52,8 +55,8 @@ Define domain types and the functions that check and convert persisted data.
 
 ### 5. Write explicit model parsers
 
-- Beside the models, export `parseProductRecord(value: unknown)`, `parseUserRecord(value: unknown)`, `parseCartRecord(value: unknown)` and `parseCatalogueSettings(value: unknown)`.
-- Each parser validates fields and returns a model containing only recognized fields; `parseUserRecord` also normalizes email.
+- Beside the models, export `parseProductRecord(value: unknown)`, `parseUserRecord(value: unknown)`, `parseCartRecord(value: unknown)` and `parseProductListSettings(value: unknown)`.
+- Each parser validates fields and returns a model containing only recognized fields; `parseUserRecord` also trims the username without changing case.
 - Use the same parsers when reading stored records and preparing cart/settings writes. Models and persisted records have the same shape, so separate outgoing conversion wrappers are not needed.
 - Narrow input in order: non-null object, not an array where an object is expected, required keys, primitive field types, then field-specific constraints. Do not turn `unknown` into a model with a type assertion.
 - Build a fresh result containing only the recognized persisted fields. Explicit construction prevents accidental persistence of runtime-only values or credentials added by callers.
@@ -71,7 +74,7 @@ Define domain types and the functions that check and convert persisted data.
 
 - Create valid sample products, `[]` for carts and settings such as `{ "batchSize": 10 }` under the configured data directory.
 - Use at least 45 products in the isolated pagination verification dataset introduced later. The initial development catalogue may be smaller.
-- Supply real encoded hashes using the password service once available, or defer user-file creation to [Task 10](Task_10.md). If provisioning uses exclusive file creation, do not first create a placeholder users file.
+- Prepare valid user records with real encoded hashes using the password service once available.
 - Never invent a hash that is described as a working credential. Keep local account inputs and mutable runtime data out of version control; document how to reconstruct the dataset.
 
 ## Verification procedure
@@ -90,11 +93,16 @@ Define domain types and the functions that check and convert persisted data.
 
 ## Implementation and verification
 
-- Implemented all four models with `parseProductRecord`, `parseUserRecord`, `parseCartRecord` and `parseCatalogueSettings`. Parsers validate values and copy only recognized fields, including nested product ratings and cart items. Separate outgoing conversion wrappers were removed; cart/settings writes reuse the parsers, preserving validation and field filtering.
-- Invalid records throw the existing `AppError` with code `PERSISTENCE_ERROR`, without including raw record data.
+- Implemented all four models with `parseProductRecord`, `parseUserRecord`, `parseCartRecord` and `parseProductListSettings`. Parsers validate values and copy only recognized fields, including nested product ratings and cart items. Separate outgoing conversion wrappers were removed; cart/settings writes reuse the parsers, preserving validation and field filtering.
+- Invalid records throw `StorageError` with code `PERSISTENCE_ERROR` and no HTTP status, without including raw record data.
 - Strict typecheck and production build passed.
 - User provisioning and strict hash encoding checks remain deferred to Tasks 10 and 6. No local user file was created, modified or certified as valid.
-- Collection uniqueness is implemented in the Task 4 repositories. Product-existence checks remain service work in Task 9.
+- Collection uniqueness is implemented in the Task 4 repositories. Product-existence checks remain service work in Task 10.
 - See the [README data setup](../../README.md#private-data-and-later-tasks) to reconstruct ignored development JSON files.
+- The username requirement update replaces `email` with required `username`.
+  `normalizeUsername` trims without changing case, and password hashes remain
+  unchanged. Typecheck, build and isolated manual model/repository checks passed;
+  see [Task 4 verification](Task_4.md#username-requirement-update--verified-on-2026-12-22).
+  Existing local user files were not migrated or certified as valid.
 
 Next: [Task 3: Implement storage](Task_3.md).
