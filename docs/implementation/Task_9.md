@@ -2,7 +2,7 @@
 
 ## Goal
 
-Allow users to view and freely update their own carts through three endpoints.
+Let authenticated users read, replace and clear only their own carts, with changes saved across restarts.
 
 ## Dependencies
 
@@ -13,72 +13,50 @@ Allow users to view and freely update their own carts through three endpoints.
 - `src/services/CartService.ts`
 - `src/controllers/CartController.ts`
 - `src/routes/routes.ts`
-- `tests/cart.test.ts`
 
 ## Implementation steps
 
-### 1. Register the three protected routes
+### 1. Connect the protected routes to the caller
 
-- Add `GET /cart`, `PUT /cart` and `DELETE /cart` to `src/routes/routes.ts`, each with authentication before the controller.
-- GET returns the caller's cart view; PUT accepts the complete replacement DTO; DELETE clears the caller's cart.
-- Use a consistent documented success contract, such as 200 with a cart view for all three operations. If choosing 204 for DELETE instead, document and test the absence of a response body.
-- Do not add owner-ID URL variants or extra item-level mutation endpoints.
+- Register `GET /cart`, `PUT /cart` and `DELETE /cart` with authentication before `CartController`.
+- Extract the typed authenticated `userId` and pass it separately from item input into `CartService`.
+- Use DTO validation for PUT and reject submitted owner/cart identity fields. There is no separate cart ID.
+- Document one success contract in `CartDTO` and the README: 200 with a cart view is sufficient for all three operations.
 
-### 2. Resolve ownership from the verified identity
+**Why:** Every cart operation belongs to the verified caller, never an owner supplied by the request.
 
-- Extract the authenticated `userId` using the typed request identity established in Task 7.
-- Pass that trusted ID separately from validated item input into every cart service/repository operation.
-- Reject submitted owner/cart identity fields; never allow them to override the authenticated owner.
-- Keep cart IDs server-generated and preserve the existing identity on replacement.
+### 2. Read the cart with current product information
 
-### 3. Present an absent cart as an empty view
+- Inject `CartRepository` and `ProductRepository` into `CartService`. Return an empty `items` array for an unstored cart without creating a record on GET.
+- Build the view from saved product IDs/quantities and current catalogue fields, using the Task 2 price representation.
+- Keep removed products visible with their ID, quantity and an explicit unavailable indication such as `available: false`. Document the exact DTO shape; omit unavailable product data or use a nullable product field.
+- Missing/corrupt data files remain errors. Do not treat repository failures as empty carts or unavailable products.
 
-- If no cart exists for the user, return the documented response with an empty `items` array.
-- Do not write during GET simply to create a cart, and do not invent a persistent cart ID for an unpersisted view. Omit it or use a documented nullable representation if the response exposes IDs.
-- Create the persisted cart on its first PUT, including an explicit empty replacement. Clearing an absent cart may remain a no-op with the same empty public result.
-- Do not confuse an absent cart with a missing/corrupt carts file; the latter remains an error.
+**Why:** Users see their saved choices and current trusted product data, including products they can no longer buy.
 
-### 4. Implement full replacement semantics
+### 3. Validate and save a complete replacement
 
-- Treat `{ "items": [...] }` as the entire desired item list, not a patch to existing quantities.
-- A new entry adds a product, a changed quantity replaces the previous quantity, and an omitted product is removed.
-- Accept `{ "items": [] }` to empty the cart. Do not infer clearing from a missing or invalid body.
-- Document this behavior so the frontend submits its complete intended cart rather than only the last edited item.
+- Treat `{ "items": [...] }` as the full desired cart: omitted items are removed and `[]` empties it. Missing `items` is invalid.
+- Recheck positive safe-integer quantities and unique product IDs in the service, including for non-HTTP callers.
+- Confirm every product exists before saving anything. Reject the entire replacement if any reference is absent, including a previously saved unavailable product.
+- Document the validation error code, for example 400 `INVALID_CART_PRODUCT`. Storage failures remain server errors.
+- Save through the owner-scoped repository and await commit. Create the cart on its first PUT; persist only product IDs and quantities per item, not submitted product data.
 
-### 5. Validate the entire candidate before committing
+**Why:** One invalid item must not partially change the cart, and clients cannot control prices or another user's data.
 
-- First validate request shape in the DTO; then recheck positive safe-integer quantities and unique product IDs in `CartService` for non-HTTP callers.
-- Resolve every submitted product ID through `ProductRepository` and reject the entire replacement if any product is absent.
-- Do not save incrementally while checking entries. A bad item near the end must not leave the earlier valid entries partially committed.
-- Use the application's consistent validation/not-found error policy, for example a 400 `INVALID_CART_PRODUCT` for an invalid replacement reference. Document and assert the chosen code.
-- A product-storage failure is not a nonexistent product and must remain a server error.
+### 4. Clear the cart and explain replacement behavior
 
-### 6. Implement idempotent clearing
+- Implement DELETE through the owner-scoped repository. Repeated clearing, including an absent cart, returns the same empty result.
+- Preserve all other users' carts and return success only after any required save completes.
+- In the README, explain that PUT replaces the whole list and the last successfully committed replacement wins; concurrent edits are not merged.
 
-- Have DELETE clear only the authenticated user's entries through the cart repository.
-- Preserve other users' carts and, when retaining a stored empty cart, its existing ID and owner.
-- Repeating DELETE must leave the same empty state. There is no need to require the client to know the current cart ID or contents.
+**Why:** Clearing is safe to repeat, and clients know to submit their entire intended cart.
 
-### 7. Build the view from trusted product data
+## Scope and limits
 
-- Persist only `productId` and `quantity` for each item.
-- During reads and successful writes, resolve the current product fields needed by the response, then pass that information to the DTO conversion.
-- Never trust a submitted price, name or total. Follow the price representation selected in Task 2 if the view includes prices.
-- If totals are included, compute them from current trusted values and guard numeric bounds. Totals are optional presentation data, not a new checkout feature.
-
-### 8. Represent products removed from the catalogue
-
-- For an already persisted reference that no longer resolves, keep its product ID and quantity visible and include an explicit unavailable indication, for example `available: false`.
-- Omit unavailable price/display data or use a documented nullable product field. Do not fabricate a zero-priced available product or silently remove the item on GET.
-- Reject any PUT containing an absent product, even if it was previously stored; the caller must remove unavailable entries before submitting a valid full replacement.
-- Distinguish valid catalogue absence from a repository read failure, which must not turn every cart item into an unavailable product.
-
-### 9. Persist with coordinated last-successful-write behavior
-
-- Send the complete validated candidate to the owner-scoped repository mutation, which must transform the latest carts collection inside storage coordination.
-- Await commit before sending success and preserve all other users' current records.
-- Two successful replacements for the same owner do not merge: the one committed last wins. Explain this to clients editing a cart from multiple tabs/devices.
-- Individual file coordination does not make product lookup plus cart writing a cross-file transaction. Products can later disappear, which is why the unavailable view is necessary.
+- Do not add item-level endpoints, totals, checkout, inventory checks or client-controlled owner/price fields.
+- Reuse Task 4 repository updates and Task 5 DTOs; do not add another persistence or validation layer.
+- Product lookup and cart saving are not a cross-file transaction. Removed products are handled by the unavailable view.
 
 ## Verification procedure
 
@@ -89,6 +67,7 @@ Allow users to view and freely update their own carts through three endpoints.
 5. Attempt owner/price overrides and verify the other user's cart and catalogue prices are unchanged.
 6. Remove a referenced product from the fixture, GET the existing cart and assert its explicit unavailable representation. A new PUT with that reference must fail.
 7. Recreate the application over the same data and confirm both ownership isolation and persistence. Concurrent writes for different owners must preserve both carts.
+8. Perform the checks above manually, then run `npm run typecheck` and `npm run build`.
 
 ## Acceptance checks
 

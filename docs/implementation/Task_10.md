@@ -2,7 +2,7 @@
 
 ## Goal
 
-Optionally automate preparation of pre-registered users with correctly hashed passwords.
+If needed, create the initial regular and administrator users with hashed passwords. Skip this task when valid users are already provisioned.
 
 ## Dependencies
 
@@ -15,62 +15,47 @@ Optionally automate preparation of pre-registered users with correctly hashed pa
 
 ## Implementation steps
 
-### 1. Decide whether provisioning is needed
+### 1. Add an explicit setup command and protected inputs
 
-- Inspect the setup procedure, not users' private data in logs. If a valid users file has already been provisioned, skip this optional task.
-- The API must consume valid pre-provisioned users without requiring the script to exist.
-- If implementing it, add `scripts/seedUsers.ts` and an explicitly invoked package command such as `seed:users`. Keep it out of `dev`, `start` and normal application imports.
+- Only if needed, add `scripts/seedUsers.ts` and a package command such as `seed:users`. Never invoke it from normal API startup.
+- Choose and document one protected credential-input channel, such as a no-echo prompt or deployment secret injection.
+- Validate required inputs without printing them or inventing defaults. Keep passwords out of source, command-line arguments and committed files.
 
-### 2. Receive credentials through a protected setup channel
+**Why:** Initial accounts need a deliberate setup operation, not a public registration endpoint or automatic startup side effect.
 
-- Choose and document a local protected input mechanism, such as a no-echo interactive prompt or a deployment secret-injection mechanism.
-- Do not put initial passwords in source, package scripts, command-line arguments, committed environment files or example request logs. Command-line values can appear in history and process listings.
-- If using environment variables from a protected setup system, document that environment access must also be restricted and clear temporary setup inputs afterward.
-- Validate required inputs without printing their values. Do not substitute example/default passwords when an input is missing.
+### 2. Build valid users with the existing password service
 
-### 3. Reuse the password service
+- Prepare at least one `user` and one `admin` with generated unique IDs and explicitly assigned roles.
+- Follow the existing email policy and reject duplicate IDs or matching emails.
+- Hash each password through `PasswordHashService`; store only its supported encoding in `passwordHash`.
+- Validate records with the existing user model conversion and collection rules. Prepare the complete serialized dataset before creating a file; abort if validation or hashing fails.
 
-- Construct `PasswordHashService` and await hashing for every supplied password.
-- Store only the resulting supported scrypt encoding in each user's `passwordHash`.
-- Do not reproduce the scrypt parameters, invent another encoding or use a synchronous shortcut in the script.
-- If any hash operation fails, abort before writing the users file. Report failure without exposing the password or generated hash.
+**Why:** Provisioned users must follow the same model, email and password rules as login.
 
-### 4. Prepare regular and administrator users
+### 3. Create the users file once and document the procedure
 
-- Generate unique server-controlled IDs and assign roles explicitly: at least one `user` and one `admin`.
-- Apply the same email normalization/matching policy used by login and `UserRepository`.
-- Reject duplicate normalized emails or IDs in the proposed dataset before persistence.
-- Role selection belongs to this trusted setup operation; do not expose it through a public API endpoint.
+- Run while the API is stopped and use the configured data directory.
+- Create `users.json` exclusively with `wx`. Refuse any existing file, including an empty placeholder; do not merge or overwrite accounts.
+- If writing fails, report failure and clean up only the file created by this invocation when safe. Never remove a pre-existing file or hide cleanup failures.
+- Print only a non-sensitive success summary. Document the command, input channel, data location, refusal-to-overwrite behavior and cleanup of temporary setup secrets in the README.
+- Explain that independently provisioned valid users work without this script.
 
-### 5. Validate the generated records
+**Why:** Setup must not silently erase existing accounts, and operators need a repeatable, safe procedure.
 
-- Pass each record through user model conversion and convert it to its persisted representation.
-- Validate the array-level invariants expected by `UserRepository`; individual valid records can still form an invalid duplicate collection.
-- Optionally verify generated hashes against their in-memory inputs before committing, without logging either value.
-- Serialize the complete validated dataset before opening the destination for writing.
+## Scope and limits
 
-### 6. Refuse existing files without a check-then-write race
-
-- Refuse to overwrite any existing users file, including an empty placeholder. Tell the operator that existing data requires a deliberate separately managed provisioning/migration procedure.
-- Use exclusive creation (`wx` or equivalent), not only an existence check followed by a normal write: another process could create the file between those operations.
-- Coordinate first-time provisioning while the API is stopped. This is setup, not an ordinary repository replacement or merge.
-- If this script creates a file and writing fails, clean up only that newly created file when safe and report failure. Never delete or replace a file that existed before this invocation.
-- Exit with failure on duplicate/existing-file/write errors. A partial write is not a successful provisioning run.
-
-### 7. Document invocation and handoff
-
-- Document the package command, configured data-directory resolution, required setup input names/channel and the refusal-to-overwrite behavior.
-- Explain the ordering: provision users before starting the API, and do not create a placeholder users file first if this script uses exclusive creation.
-- Print only a non-sensitive success summary, such as the number of users created. Do not print passwords, hashes or tokens.
-- Explain how operators obtain their own securely supplied initial credentials and confirm login without committing them to the README.
+- This is optional first-time setup, not user management, migration or password reset.
+- Do not add dependencies, default credentials, a second hashing format or API endpoints for provisioning.
+- Filesystem creation is a setup-only exception to ordinary storage updates, which deliberately do not create missing files.
 
 ## Verification procedure
 
 - Provision into a fresh temporary directory and validate the generated records through `UserRepository`.
-- Start a test app against that directory, log in with the supplied test inputs, and confirm only the administrator can change settings.
+- Start the app against that directory, log in with the temporary credentials, and confirm only the administrator can change settings.
 - Invoke provisioning again and assert explicit failure with the existing file unchanged.
-- Test duplicate input and a write failure; neither may produce a success exit or erase existing data.
+- Manually check duplicate input and a write failure using isolated data; neither may produce a success exit or erase existing data.
 - Confirm normal API startup never invokes the script and also works with independently prepared valid user records.
+- Run `npm run typecheck` and `npm run build`; ensure the script is included in type-checking if it is added.
 
 ## Acceptance checks
 

@@ -1,0 +1,60 @@
+import { StorageError } from '../errors/StorageError.js';
+
+export interface Product {
+  readonly id: number;
+  title: string;
+  price: number;
+  description: string;
+  category: string;
+  image: string;
+  rating: {
+    rate: number;
+    count: number;
+  };
+}
+
+export function parseProductRecord(value: unknown): Product {
+  if (
+    typeof value !== 'object' || value === null || Array.isArray(value) ||
+    !('id' in value) || !('title' in value) || !('price' in value) ||
+    !('description' in value) || !('category' in value) ||
+    !('image' in value) || !('rating' in value)
+  ) {
+    throw new StorageError('Invalid product fields.');
+  }
+
+  const { id, title, price, description, category, image, rating } = value;
+
+  if (
+    typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1 ||
+    typeof title !== 'string' ||
+    typeof price !== 'number' || !Number.isFinite(price) || price < 0 ||
+    typeof description !== 'string' ||
+    typeof category !== 'string' ||
+    typeof image !== 'string' ||
+    typeof rating !== 'object' || rating === null || Array.isArray(rating) ||
+    !('rate' in rating) || !('count' in rating)
+  ) {
+    throw new StorageError('Invalid product fields.');
+  }
+
+  const { rate, count } = rating;
+
+  if (
+    typeof rate !== 'number' || !Number.isFinite(rate) || rate < 0 ||
+    typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0
+  ) {
+    throw new StorageError('Invalid product fields.');
+  }
+
+  return {
+    id,
+    title,
+    price,
+    description,
+    category,
+    image,
+    rating: { rate, count },
+  };
+}
+

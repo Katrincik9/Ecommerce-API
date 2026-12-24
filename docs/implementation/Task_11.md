@@ -2,7 +2,7 @@
 
 ## Goal
 
-Verify the complete API and document its contract and limitations.
+Check that the completed features work together, survive a restart and are documented for setup and use. Do not add new features.
 
 ## Dependencies
 
@@ -12,110 +12,59 @@ Verify the complete API and document its contract and limitations.
 
 - `src/app.ts`, `src/server.ts`
 - `src/routes/routes.ts`
-- Existing files under `tests`
 - `README.md`, `.env.example`, `package.json`
 
 ## Implementation steps
 
-### 1. Check the final composition root
+### 1. Check application wiring and private data
 
-- Confirm configuration is validated before production dependencies are created and before the server listens.
-- Create exactly one production `FilesystemStorage` instance and pass it as `StorageAdapter` into all repositories.
-- Construct services from repositories/technical services, controllers from use-case services and routes from controllers/middleware. No request handler should create a competing storage instance.
-- Keep the app factory importable without listening. Give automated tests their own temporary data directory and signing configuration.
+- Validate configuration before creating production dependencies or listening. Share one `FilesystemStorage` across all repositories.
+- Keep app construction import-safe and listening in `server.ts`. Manual checks use temporary data and isolated signing configuration.
+- Check middleware order: JSON parsing, routes, unmatched-route handling, error handling. Cart routes authenticate first; settings routes authenticate and check the current saved role before controllers.
+- Confirm asynchronous failures reach the shared error handler. Do not serve private data directories, and check that errors/logs do not expose credentials, hashes, tokens or internal files.
 
-### 2. Check route and middleware order
+**Why:** The individual features must use the same dependencies, access rules and error boundary when assembled.
 
-- Declare every production endpoint in `src/routes/routes.ts`; use the endpoint checklist below to detect missing or extra routes.
-- Register JSON parsing first, routes next, unmatched-route handling next and the centralized error handler last.
-- For carts use authentication before controllers. For settings use authentication, current-role authorization and then controllers.
-- Confirm rejected asynchronous operations reach centralized error handling and no handler tries to send twice.
+### 2. Verify one complete API workflow
 
-### 3. Keep persisted data private
+- Use an isolated dataset with 45 products, batch size 10, empty carts and regular/admin users.
+- Browse publicly and confirm an array of 10 products. Log in as the regular user, replace a cart and read it back with current catalogue data.
+- Confirm protected routes return 401 without a token and settings return 403 for a regular user. Verify one user cannot affect the other's cart.
+- As admin, save batch size 20. Continue browsing at offset 10, advancing by actual response length until `[]`; verify all 45 IDs appear once.
+- Clear the cart twice and confirm an empty result. Check actual response fields and error codes, not only statuses.
 
-- Do not mount `src/data`, the configured production data directory or the project root through `express.static`.
-- Check that guessed URLs for users, carts and settings files cannot retrieve file contents.
-- Protect filesystem permissions so only the application/setup operator can access private data as required.
-- Check errors and logs for raw request bodies, authorization headers, hashes, filesystem contents and configuration secrets.
+**Why:** A single end-to-end flow proves that authentication, products, settings and carts work together.
 
-### 4. Run the established validation commands
+### 3. Run checks and prove restart persistence
 
-From the project root, run:
+- Run `npm run typecheck` and `npm run build`. Investigate failures; do not disable checks.
+- Check both development and compiled startup with valid configuration. Invalid or missing required configuration must fail before listening.
+- Save a nonempty cart and a non-default batch size, stop the app and start a fresh instance against the same isolated data without reseeding.
+- Log in again and verify the exact saved cart/settings and the product batch size. Stop temporary listeners and remove only verification-owned data afterward.
+- Measure password-hashing latency and memory under expected deployment concurrency before release.
 
-```powershell
-npm run typecheck
-npm run build
-npm test
-```
+**Why:** Passing typecheck and build is not enough if production startup fails or committed data disappears on restart.
 
-- Investigate each failure rather than disabling checks or treating a no-tests run as success.
-- Ensure tests create their own temporary JSON fixtures and cannot read or overwrite development/production data.
-- Run the built entry point with valid configuration as well as the TypeScript development entry point. This catches emitted-path, module-resolution and data-directory mistakes.
-- Test invalid startup configuration explicitly. Missing secrets or malformed values must fail clearly before listening.
+### 4. Document setup, API use and operating limits
 
-### 5. Exercise one complete HTTP workflow
+- Update the README with prerequisites, commands, environment loading, data-directory/file setup and user provisioning. Keep `.env.example` variable names and units accurate without a working secret.
+- Document each endpoint below: access, request body/query, success shape/status and the shared 400/401/403/404/413/500 error envelope.
+- Include safe login, Bearer cart replacement and admin settings examples. Explain pagination by received count, complete cart replacement and the unavailable-product representation.
+- State token expiry/client logout behavior, current-role authorization, last-successful cart replacement and pagination limits when products change.
+- Require HTTPS, protected secrets, restricted file access and a persistent writable data directory. Support one process/shared adapter only; file replacement is not a backup or cross-file transaction.
+- Only if the frontend requires another origin, configure and verify a deliberate CORS allowlist and preflight behavior. CORS does not replace authentication.
 
-1. Prepare 45 valid products, settings at 10, empty carts and two provisioned users with different roles in an isolated dataset.
-2. Browse products publicly at offset zero and assert a bare array of 10 products.
-3. Log in as the regular user and PUT a cart using product IDs from that response; GET it again and verify current catalogue values.
-4. Attempt settings access as that user and assert 403. Without a token, the protected routes must return 401.
-5. Log in as admin, PATCH settings to 20 and verify the returned settings.
-6. Continue public browsing at offset 10, not 20, because ten products were already received. Advance by actual response length until `[]`.
-7. Clear the regular user's cart and repeat clearing to confirm idempotence; also verify the other user's data remains isolated.
+**Why:** Operators and API consumers need instructions that describe the verified behavior, not planned or unsupported features.
 
-Assert actual response fields, record counts, IDs and error codes; status-only smoke checks are insufficient.
+## Scope and limits
 
-### 6. Verify persistence across a genuine restart
-
-- Before restart, write a nonempty cart and a non-default batch size; otherwise default/empty values could hide a persistence bug.
-- Stop the first application/server, then create a fresh dependency graph or process against the same temporary dataset.
-- Log in again, GET the cart and settings, and assert the exact committed values. Browse products to prove the persisted batch size is actually used.
-- Do not reseed or reset fixtures between the write and restart checks. Keep the data path stable across development and compiled execution.
-- Stop test listeners and remove only the temporary files/directories owned by the test after assertions complete.
-
-### 7. Write a usable README and examples
-
-- Document prerequisites, install commands, environment loading, data-directory resolution, file shapes and initial-data provisioning.
-- Provide each endpoint's method, path, authentication requirement, request example, successful response shape and expected status.
-- Show login, a Bearer-protected cart replacement and a settings patch without including working credentials or real tokens.
-- Describe the shared error envelope and representative 400/401/403/404/413/500 cases. Make the chosen cart success statuses and unavailable-product representation explicit.
-- Document bare-array pagination: start at zero, append results, increment by actual count, stop on `[]` and leave the offset unchanged on error.
-- Keep `.env.example` synchronized with configuration variable names and units. Do not include an operational signing secret.
-
-Example request bodies to explain in the README:
-
-```json
-{ "items": [{ "productId": "product-001", "quantity": 2 }] }
-```
-
-```json
-{ "batchSize": 20 }
-```
-
-The cart request contains no owner or price, and the settings request is admin-only. Public product requests must not send either `limit` or `batchSize`.
-
-### 8. Document deployment prerequisites
-
-- Require HTTPS for credentials and bearer tokens in transit. Explain where TLS terminates in the deployment.
-- Supply secrets through the protected deployment configuration and restrict data-directory access. Keep runtime JSON on a persistent writable volume, not an ephemeral build directory.
-- Run one API process with one shared adapter when relying on in-process file coordination. Do not imply clustered workers/replicas can safely share these files.
-- If the frontend uses another origin, configure a deliberate CORS allowlist and the required authorization/content-type headers and methods. Same-origin deployments do not need an unnecessary permissive CORS policy.
-- State that CORS is a browser policy, not a replacement for authentication or admin checks. Check preflight behavior if cross-origin access is enabled.
-- Verify password-hashing latency/memory under expected concurrency. Atomic replacement is not a backup or a multi-file transaction.
-
-### 9. State the intentional limitations
-
-- Users are pre-provisioned: there is no registration, refresh-token flow or server-side session store.
-- Expired tokens require re-login. Client logout deletes the local token but cannot invalidate copied tokens before expiration.
-- Admin decisions use the latest stored role, not a stale token role.
-- Offset pagination can skip or repeat products if catalogue contents change; JSON slicing does not avoid reading the collection.
-- Complete cart replacements use last-successful-write semantics and do not merge concurrent edits.
-- Product and cart updates are not one cross-file transaction; existing references to removed products are represented as unavailable.
-- Keep these limits visible in the README rather than promising behavior the implementation does not supply.
+- Verify integration manually with isolated data; do not add automated suites, rebuild completed features or add infrastructure.
+- No registration, refresh tokens, token revocation, sessions, extra endpoints or frontend work.
+- Leave presentation slides unchanged. Record unresolved failures rather than marking incomplete work as verified.
 
 ## Evidence to record at handoff
 
-- The type-check, build and test commands and their actual outcomes.
+- The typecheck/build commands, manual verification steps and their actual outcomes.
 - The exercised boundary cases: batch sizes 10/20, invalid 9/21, partial/end pages, denied admin access and cross-user cart isolation.
 - The restart procedure and the specific non-default values that persisted.
 - Any unresolved failing check or deployment constraint. Do not mark completion while required outcomes remain unverified.
