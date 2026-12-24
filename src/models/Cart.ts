@@ -5,6 +5,8 @@ export interface CartItem {
   quantity: number;
 }
 
+export type CartQuantityDirection = 'increase' | 'decrease';
+
 export interface Cart {
   readonly userId: string;
   items: CartItem[];
